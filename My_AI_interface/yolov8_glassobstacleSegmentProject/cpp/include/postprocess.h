@@ -91,8 +91,7 @@ bool extractGlassBottomContactLine(
     int sample_step_px,
     std::vector<cv::Point> &bottom_line_px);
 
-// 稳定提取：在检测框内从框底向上扫 mask，得到 mark 下边缘
-// （即“框底与 mark 之间空隙区域”的上边界），再中值平滑 + 可选直线拟合
+// 稳定提取：在检测框内从框底向上扫 mask（旧方案，mask 下沿易抖）
 bool extractStableGlassBottomLineFromMask(
     const uint8_t *seg_mask,
     int width,
@@ -102,6 +101,12 @@ bool extractStableGlassBottomLineFromMask(
     int median_k,
     bool fit_straight_line,
     int fit_sample_num,
+    std::vector<cv::Point> &bottom_line_px);
+
+// 最简方案：直接用检测框底边 (left,bottom)-(right,bottom) 作为建图/可视化线
+bool extractBBoxBottomLine(
+    const image_rect_t &box,
+    int sample_num,
     std::vector<cv::Point> &bottom_line_px);
 
 // 根据目标框底部相对图像底部的空隙，判断是否接地

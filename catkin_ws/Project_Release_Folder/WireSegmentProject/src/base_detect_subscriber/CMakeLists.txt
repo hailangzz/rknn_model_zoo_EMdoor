@@ -47,7 +47,7 @@ add_executable(main_base_detect_subscriber_node
 )
 
 set_target_properties(main_base_detect_subscriber_node PROPERTIES
-  INSTALL_RPATH "$ORIGIN/../../share/carpet_detect_subscriber/lib"
+  INSTALL_RPATH "$ORIGIN/../../share/Wire_detect_subscriber/lib"
   BUILD_WITH_INSTALL_RPATH TRUE
 )
 

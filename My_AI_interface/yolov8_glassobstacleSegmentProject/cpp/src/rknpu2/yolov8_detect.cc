@@ -115,8 +115,9 @@ ConfigInfo readConfig(const std::string &filename)
     cfg_values.max_detect_distance_m = get_float("max_detect_distance_m", 4.0f);
     cfg_values.min_detect_distance_m = get_float("min_detect_distance_m", 0.15f);
     cfg_values.min_edge_points = get_int("min_edge_points", 6);
-    cfg_values.min_object_width_m = get_float("min_object_width_m", 0.08f);
+    cfg_values.min_object_width_m = get_float("min_object_width_m", 0.3f);
     cfg_values.max_object_width_m = get_float("max_object_width_m", 6.0f);
+    cfg_values.min_object_height_m = get_float("min_object_height_m", 0.3f);
 
     cfg_values.bottom_line_sample_step_px = get_int("bottom_line_sample_step_px", 4);
     cfg_values.bottom_line_median_k = get_int("bottom_line_median_k", 9);

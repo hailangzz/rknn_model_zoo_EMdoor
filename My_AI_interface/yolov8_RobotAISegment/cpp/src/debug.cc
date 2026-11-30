@@ -8,6 +8,32 @@
 #include <iomanip>
 #include <iostream>
 
+// 存图压缩尺寸（原图常见 1920x1080，约减半像素量）
+static constexpr int kSaveImageWidth = 1024;
+static constexpr int kSaveImageHeight = 574;
+
+// 存盘前缩放到固定尺寸；已是目标尺寸则直接返回原图引用语义的拷贝避免多余 resize
+static cv::Mat prepareImageForSave(const cv::Mat &image)
+{
+    if (image.empty())
+    {
+        return image;
+    }
+    if (image.cols == kSaveImageWidth && image.rows == kSaveImageHeight)
+    {
+        return image;
+    }
+    cv::Mat resized;
+    cv::resize(
+        image,
+        resized,
+        cv::Size(kSaveImageWidth, kSaveImageHeight),
+        0,
+        0,
+        cv::INTER_AREA);
+    return resized;
+}
+
 // =====================================================
 // 递归创建目录（mkdir -p）
 // =====================================================
@@ -246,23 +272,21 @@ void Debug::saveIfDetected(
     last_save_time_ms_.store(now_ms);
 
     // =================================================
-    // 连续内存检查
-    // =================================================
-
-    if (!image.isContinuous())
-    {
-        std::cerr
-            << "[Debug] image not continuous"
-            << std::endl;
-
-        return;
-    }
-
-    // =================================================
     // 线程锁
     // =================================================
 
     std::lock_guard<std::mutex> lock(mutex_);
+
+    // =================================================
+    // 存盘前压缩到 1024x574
+    // =================================================
+
+    cv::Mat save_image = prepareImageForSave(image);
+
+    if (!save_image.isContinuous())
+    {
+        save_image = save_image.clone();
+    }
 
     // =================================================
     // 文件名
@@ -282,18 +306,18 @@ void Debug::saveIfDetected(
         0,
         sizeof(buf));
 
-    buf.width = image.cols;
+    buf.width = save_image.cols;
 
-    buf.height = image.rows;
+    buf.height = save_image.rows;
 
     buf.format = IMAGE_FORMAT_RGB888;
 
     buf.size =
-        image.total() *
-        image.elemSize();
+        save_image.total() *
+        save_image.elemSize();
 
     buf.virt_addr =
-        (unsigned char *)image.data;
+        (unsigned char *)save_image.data;
 
     // =================================================
     // 保存
@@ -494,8 +518,16 @@ void Debug::saveSegLabel(
         ".txt";
 
     // =================================================
-    // 保存图片
+    // 保存图片（压缩到 1024x574）
+    // 标签仍按原图像素归一化，相对坐标与缩放后图一致
     // =================================================
+
+    cv::Mat save_image = prepareImageForSave(image);
+
+    if (!save_image.isContinuous())
+    {
+        save_image = save_image.clone();
+    }
 
     image_buffer_t buf;
 
@@ -505,20 +537,20 @@ void Debug::saveSegLabel(
         sizeof(buf));
 
     buf.width =
-        image.cols;
+        save_image.cols;
 
     buf.height =
-        image.rows;
+        save_image.rows;
 
     buf.format =
         IMAGE_FORMAT_RGB888;
 
     buf.size =
-        image.total() *
-        image.elemSize();
+        save_image.total() *
+        save_image.elemSize();
 
     buf.virt_addr =
-        (unsigned char *)image.data;
+        (unsigned char *)save_image.data;
 
     int ret =
         write_image(
@@ -538,6 +570,11 @@ void Debug::saveSegLabel(
     std::cout
         << "[Debug] image saved: "
         << image_filename
+        << " ("
+        << save_image.cols
+        << "x"
+        << save_image.rows
+        << ")"
         << std::endl;
 
     // =================================================
@@ -571,7 +608,7 @@ void Debug::saveSegLabel(
     }
 
     // =================================================
-    // 图像尺寸
+    // 图像尺寸（用原图归一化，缩放后相对位置不变）
     // =================================================
 
     const float img_w =

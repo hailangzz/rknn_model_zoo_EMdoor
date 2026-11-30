@@ -78,6 +78,8 @@ struct ConfigInfo
     // 目标地面投影宽度合法性范围
     float min_object_width_m;
     float max_object_width_m;
+    // 目标估计高度下限（米）：用框高 + 最近深度针孔近似
+    float min_object_height_m;
 
     // 玻璃底端接地线提取 / 悬空门窗
     // 按列取底部轮廓点时的水平采样步长（像素）

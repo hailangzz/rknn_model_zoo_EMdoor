@@ -1677,6 +1677,30 @@ void releaseDetectEdgePoints(object_detect_result *det)
     }
 }
 
+bool extractBBoxBottomLine(
+    const image_rect_t &box,
+    int sample_num,
+    std::vector<cv::Point> &bottom_line_px)
+{
+    bottom_line_px.clear();
+
+    const int left = box.left;
+    const int right = box.right;
+    const int bottom = box.bottom;
+    if (right - left < 1)
+        return false;
+
+    const int n = std::max(2, sample_num);
+    bottom_line_px.reserve(static_cast<size_t>(n));
+    for (int i = 0; i < n; ++i)
+    {
+        const float t = static_cast<float>(i) / static_cast<float>(n - 1);
+        const int x = static_cast<int>(std::round(left + t * (right - left)));
+        bottom_line_px.emplace_back(x, bottom);
+    }
+    return bottom_line_px.size() >= 2;
+}
+
 bool extractGlassBottomContactLine(
     const std::vector<std::vector<cv::Point>> &contours,
     int sample_step_px,
@@ -2162,8 +2186,23 @@ bool isGlassObstacleValid(const ObjectCameraDetectResult &one,
         return false;
     }
 
-    printf("[filter] keep: nearest=%.3fm width=%.3fm prop=%.3f\n",
-           nearest, object_width, one.prop);
+    // 高度：针孔近似 H ≈ bh * Z / fy（滤掉过矮小误检）
+    if (config.camera_fy <= 1e-3f)
+    {
+        printf("[filter] reject: invalid camera_fy=%.6f\n", config.camera_fy);
+        return false;
+    }
+    const float object_height =
+        static_cast<float>(bh) * nearest / config.camera_fy;
+    if (object_height < config.min_object_height_m)
+    {
+        printf("[filter] reject: height=%.3fm < min=%.3fm (bh=%d, Z=%.3f)\n",
+               object_height, config.min_object_height_m, bh, nearest);
+        return false;
+    }
+
+    printf("[filter] keep: nearest=%.3fm width=%.3fm height=%.3fm prop=%.3f\n",
+           nearest, object_width, object_height, one.prop);
     return true;
 }
 

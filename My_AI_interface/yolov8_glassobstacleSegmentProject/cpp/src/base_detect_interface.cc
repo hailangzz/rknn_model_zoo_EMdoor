@@ -224,25 +224,17 @@ bool real_detect_infer(
         ObjectCameraDetectResult one;
 
         // ====================================================
-        // 稳定底边：框内从框底向上扫 mask（空隙上沿 = mark 下边缘）
-        // 必须在 extract_seg_mask_contours 释放 mask 之前完成
+        // 建图/可视化底边：直接用检测框下沿线（最稳，不再抽 mask 下沿）
         // ====================================================
 
         std::vector<cv::Point> bottom_line_px;
-        if (!extractStableGlassBottomLineFromMask(
-                seg->seg_mask,
-                src_image.width,
-                src_image.height,
-                det->box,
-                g_ctx.config.bottom_line_sample_step_px,
-                g_ctx.config.bottom_line_median_k,
-                g_ctx.config.bottom_line_fit_straight,
-                g_ctx.config.bottom_line_fit_sample_num,
-                bottom_line_px))
+        const int sample_num = std::max(2, g_ctx.config.bottom_line_fit_sample_num);
+        if (!extractBBoxBottomLine(det->box, sample_num, bottom_line_px))
         {
-            printf("[filter] reject: failed to extract stable bottom line, prop=%.3f\n",
-                   det->prop);
-            // 释放本目标 mask，避免泄漏
+            printf("[filter] reject: invalid bbox bottom line, prop=%.3f box=(%d,%d)-(%d,%d)\n",
+                   det->prop,
+                   det->box.left, det->box.top,
+                   det->box.right, det->box.bottom);
             if (seg->seg_mask)
             {
                 free(seg->seg_mask);
@@ -251,7 +243,7 @@ bool real_detect_infer(
             continue;
         }
 
-        // 底边已取出，释放 mask（建图只需要稳定底边线）
+        // 不再依赖 mask 几何，直接释放
         if (seg->seg_mask)
         {
             free(seg->seg_mask);
@@ -329,12 +321,13 @@ bool real_detect_infer(
             continue;
         }
 
-        printf("[glass] line_pts=%zu width=%.3fm nearest=%.3fm grounded=%d plane_y=%.3f\n",
+        printf("[glass] bbox-bottom line_pts=%zu width=%.3fm nearest=%.3fm grounded=%d plane_y=%.3f box_y=%d\n",
                bottom_line_xyz.size(),
                line_width_m,
                nearest_check,
                grounded ? 1 : 0,
-               plane_y);
+               plane_y,
+               det->box.bottom);
 
         results.push_back(std::move(one));
 
