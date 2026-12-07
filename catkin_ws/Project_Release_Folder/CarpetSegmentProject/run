@@ -22,35 +22,66 @@
     sudo systemctl status ai_debug.service
 
 
+···················································································
+
+  由于使用了独立 socket，以后不能再使用普通的：
+  tmux ls
 
 
-# 测试AI节点
+  查看 ai_debug。
 
-  # 进入窗体
-  tmux attach -t ai_debug
+  需要使用：
+  tmux -L ai_debug ls
 
-	# 找到节点
-	pgrep -af main_carpet_detect_subscriber_node
+
+  进入 ai_debug：
+  tmux -L ai_debug attach -t ai_debug
+
+
+  查看机器人原有 tmux：
+  tmux ls
+
+
+  两者互不干扰。
+  操作	命令
+  查看机器人默认： tmux	tmux ls
+  查看ai_debug： 	tmux -L ai_debug ls
+  进入ai_debug： 	tmux -L ai_debug attach -t ai_debug
+  停止ai_debug：  服务	sudo systemctl stop ai_debug.service
+  禁止开机启动：	sudo systemctl disable ai_debug.service
+
+
+
+················································································
+
+
+# # 测试AI节点
+
+#   # 进入窗体
+#   tmux attach -t ai_debug
+
+# 	# 找到节点
+# 	pgrep -af main_carpet_detect_subscriber_node
 	
-	# 杀死节点
-	pkill -f main_carpet_detect_subscriber_node
+# 	# 杀死节点
+# 	pkill -f main_carpet_detect_subscriber_node
 
 
 
-# 1. 重新加载 systemd 配置
-sudo systemctl daemon-reload
+# # 1. 重新加载 systemd 配置
+# sudo systemctl daemon-reload
 
-# 2. 开启开机自启动
-sudo systemctl enable ai_debug.service
+# # 2. 开启开机自启动
+# sudo systemctl enable ai_debug.service
 
-# 3. 启动服务进行测试
-sudo systemctl start ai_debug.service
+# # 3. 启动服务进行测试
+# sudo systemctl start ai_debug.service
 
-# 4. 检查服务运行状态（应显示 active (running)）
-sudo systemctl status ai_debug.service
+# # 4. 检查服务运行状态（应显示 active (running)）
+# sudo systemctl status ai_debug.service
 
-# 5.关闭服务
-sudo systemctl stop ai_debug.service
+# # 5.关闭服务
+# sudo systemctl stop ai_debug.service
 
-# 6. 禁止重启
-sudo systemctl disable ai_debug.service
+# # 6. 禁止重启
+# sudo systemctl disable ai_debug.service
