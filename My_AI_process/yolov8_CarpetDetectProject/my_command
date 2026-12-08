@@ -13,6 +13,7 @@ onnx 模型转rknn:
 
 编译项目：
   ./build-linux.sh -t rk3588 -a aarch64 -d yolov8_WireDetect
+  ./build-linux-my-program.sh -t rk3588 -a aarch64 -d yolov8_CarpetDetectProject
 
 
 板端程序测试：

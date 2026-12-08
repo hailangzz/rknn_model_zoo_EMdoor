@@ -7,6 +7,7 @@ extern "C" {
 
 #include "common.h"
 #include <stdbool.h>
+#include <stddef.h>
 
 /**
  * @brief LetterBox

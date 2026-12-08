@@ -1,20 +1,22 @@
 # 玻璃障碍物离线可视化
 
-与 `yolov8_glassobstacleSegmentProject` 使用同一套 RKNN 分割推理代码，差别是：
+批量读取板端指定目录图片，推理并绘制 **检测框 + mark**。
 
-- 从板端指定目录批量读图（不接 ROS）
-- 只把 **检测框 + mark 轮廓** 画到图上
-- mark 后处理对齐 Carpet：`extract_seg_mask_contours` → `filter_mask_contours` → `smoothContourOuterOnly`
-- 保存到指定输出目录
+**mark 解码对齐** `examples/yolov8_seg_glassobstacle`（官方正确接码）：
+
+- `PROTO 160×160`
+- `matmul → resize → crop_mask → all_mask_in_one → seg_reverse`
+- 像素级半透明叠加合并 mask，再画框（与 example `main.cc` 一致）
 
 ## 配置 `config/cfg.txt`
 
 ```text
+model_path=./model/xxx.rknn
 input_images_dir=/home/robot/share/AI_Program/glassobstacleOfflineVis/images_in
 output_images_dir=/home/robot/share/AI_Program/glassobstacleOfflineVis/images_out
-score_threshold=0.53f
-model_path=./model/xxx.rknn
 ```
+
+> 置信度阈值使用 example 内置 `BOX_THRESH=0.55`（与官方 demo 一致）。
 
 ## 编译
 
@@ -27,14 +29,12 @@ model_path=./model/xxx.rknn
 ## 板端运行
 
 ```bash
-# 把待测图放到 input_images_dir
 mkdir -p /home/robot/share/AI_Program/glassobstacleOfflineVis/images_in
 mkdir -p /home/robot/share/AI_Program/glassobstacleOfflineVis/images_out
 
-# 在安装目录下
 ./rknn_glassobstacle_offline_vis ./config/cfg.txt
 ```
 
-输出文件名：`原名_vis.jpg`
+输出：`原名_vis.jpg`
 
-> 注意：`model/` 下必须是真实 `.rknn` / label 文件。若打包时只有软链接，板端会出现 `fopen fail` / `invalid RKNN_MAGIC`。
+> `model/` 下必须是真实 `.rknn` / label 文件，不要只拷软链接。

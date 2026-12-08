@@ -1,9 +1,8 @@
 /**
- * 玻璃障碍物离线可视化工具
- * - 读取 cfg 中 input_images_dir 下图片
- * - 使用与玻璃工程相同的 RKNN 分割模型推理
- * - 在图上绘制检测框 + mark 轮廓
- * - 保存到 output_images_dir
+ * 玻璃障碍物离线可视化
+ * - 批量读取板端指定目录图片
+ * - 推理 / mark 解码对齐 examples/yolov8_seg_glassobstacle
+ * - 按 example 方式叠加 mark + 画目标框，保存结果
  */
 
 #include <algorithm>
@@ -22,10 +21,36 @@
 
 #include <opencv2/opencv.hpp>
 
+#include "file_utils.h"
+#include "image_drawing.h"
 #include "image_utils.h"
-#include "yolov8_detect.h"
+#include "yolov8_seg.h"
 
 namespace {
+
+// 与 examples/yolov8_seg_glassobstacle/cpp/main.cc 一致
+unsigned char class_colors[N_CLASS_COLORS][3] = {
+    {255, 56, 56},
+    {255, 157, 151},
+    {255, 112, 31},
+    {255, 178, 29},
+    {207, 210, 49},
+    {72, 249, 10},
+    {146, 204, 23},
+    {61, 219, 134},
+    {26, 147, 52},
+    {0, 212, 187},
+    {44, 153, 168},
+    {0, 194, 255},
+    {52, 69, 147},
+    {100, 115, 255},
+    {0, 24, 236},
+    {132, 56, 255},
+    {82, 0, 133},
+    {203, 56, 255},
+    {255, 149, 200},
+    {255, 55, 199},
+};
 
 bool makeDirs(const std::string &path)
 {
@@ -152,140 +177,93 @@ std::unordered_map<std::string, std::string> loadKvConfig(const std::string &fil
     return config;
 }
 
-void drawDetections(
-    cv::Mat &bgr,
-    object_detect_result_list &od_results,
-    float score_threshold)
+// 对齐 example main.cc：像素级叠加合并 mask，再画检测框
+void drawMaskAndBoxes(image_buffer_t &src_image, object_detect_result_list &od_results)
 {
-    if (!od_results.results || od_results.count <= 0)
+    const int width = src_image.width;
+    const int height = src_image.height;
+    char *ori_img = (char *)src_image.virt_addr;
+    if (!ori_img || width <= 0 || height <= 0)
         return;
 
-    const int w = bgr.cols;
-    const int h = bgr.rows;
-    const cv::Scalar mark_color(0, 0, 255);
-    const cv::Scalar box_color(0, 255, 0);
-
-    for (int i = 0; i < od_results.count; ++i)
+    // example: 合并 mask 存在 results_seg[0]
+    if (od_results.count >= 1 && od_results.results_seg[0].seg_mask)
     {
-        object_detect_result *det = &od_results.results[i];
-        if (det->prop < score_threshold)
-            continue;
-
-        // ---- mark：对齐 Carpet（提取 → 过滤 → 平滑 → 绘制）----
-        if (od_results.results_seg)
+        uint8_t *seg_mask = od_results.results_seg[0].seg_mask;
+        const float alpha = 0.5f;
+        for (int j = 0; j < height; j++)
         {
-            object_segment_result *seg = &od_results.results_seg[i];
-            if (seg && seg->seg_mask)
+            for (int k = 0; k < width; k++)
             {
-                std::vector<std::vector<cv::Point>> contours;
-                std::vector<std::vector<cv::Point>> contours_filtered;
-                std::vector<std::vector<cv::Point>> contours_smoothed;
-
-                extract_seg_mask_contours(seg, w, h, contours);
-                filter_mask_contours(contours, contours_filtered);
-
-                contours_smoothed.resize(contours_filtered.size());
-                for (size_t j = 0; j < contours_filtered.size(); ++j)
-                {
-                    smoothContourOuterOnly(
-                        contours_filtered[j],
-                        contours_smoothed[j]);
-                }
-
-                if (!contours_smoothed.empty())
-                {
-                    // 半透明填充 + 轮廓线（便于看 mark 区域）
-                    cv::Mat overlay = bgr.clone();
-                    cv::fillPoly(overlay, contours_smoothed, mark_color);
-                    cv::addWeighted(overlay, 0.35, bgr, 0.65, 0, bgr);
-                    cv::drawContours(bgr, contours_smoothed, -1, mark_color, 2);
-                }
+                const int pixel_offset = 3 * (j * width + k);
+                const uint8_t mid = seg_mask[j * width + k];
+                if (mid == 0)
+                    continue;
+                const unsigned char *c = class_colors[mid % N_CLASS_COLORS];
+                ori_img[pixel_offset + 0] = (unsigned char)clamp(
+                    c[0] * (1 - alpha) + ori_img[pixel_offset + 0] * alpha, 0, 255);
+                ori_img[pixel_offset + 1] = (unsigned char)clamp(
+                    c[1] * (1 - alpha) + ori_img[pixel_offset + 1] * alpha, 0, 255);
+                ori_img[pixel_offset + 2] = (unsigned char)clamp(
+                    c[2] * (1 - alpha) + ori_img[pixel_offset + 2] * alpha, 0, 255);
             }
         }
-
-        // ---- 目标框 ----
-        cv::rectangle(
-            bgr,
-            cv::Point(det->box.left, det->box.top),
-            cv::Point(det->box.right, det->box.bottom),
-            box_color,
-            2);
-
-        char text[64];
-        std::snprintf(text, sizeof(text), "glass %.2f", det->prop);
-        const int ty = std::max(0, det->box.top - 6);
-        cv::putText(
-            bgr,
-            text,
-            cv::Point(det->box.left, ty),
-            cv::FONT_HERSHEY_SIMPLEX,
-            0.6,
-            box_color,
-            2);
+        free(seg_mask);
+        od_results.results_seg[0].seg_mask = nullptr;
     }
-}
 
-void freeOdSegMasks(object_detect_result_list &od_results)
-{
-    if (!od_results.results_seg)
-        return;
-    for (int i = 0; i < od_results.count; ++i)
+    char text[256];
+    for (int i = 0; i < od_results.count; i++)
     {
-        if (od_results.results_seg[i].seg_mask)
-        {
-            free(od_results.results_seg[i].seg_mask);
-            od_results.results_seg[i].seg_mask = nullptr;
-        }
+        object_detect_result *det = &od_results.results[i];
+        printf("%s @ (%d %d %d %d) %.3f\n",
+               coco_cls_to_name(det->cls_id),
+               det->box.left, det->box.top,
+               det->box.right, det->box.bottom,
+               det->prop);
+
+        const int x1 = det->box.left;
+        const int y1 = det->box.top;
+        const int x2 = det->box.right;
+        const int y2 = det->box.bottom;
+
+        draw_rectangle(&src_image, x1, y1, x2 - x1, y2 - y1, COLOR_RED, 3);
+        std::snprintf(text, sizeof(text), "%s %.1f%%",
+                      coco_cls_to_name(det->cls_id), det->prop * 100.f);
+        draw_text(&src_image, text, x1, y1 - 16, COLOR_BLUE, 10);
     }
 }
 
-// 采集侧多用 write_image(turbojpeg RGB)；板端 OpenCV 常缺 JPEG 解码。
-// 优先 read_image，失败再退回 cv::imread。
-bool loadImagePair(
-    const std::string &path,
-    cv::Mat &bgr_out,
-    image_buffer_t &rgb_buf)
+bool loadImageRgb(const std::string &path, image_buffer_t &rgb_buf)
 {
     memset(&rgb_buf, 0, sizeof(rgb_buf));
-    bgr_out.release();
 
     const int ret = read_image(path.c_str(), &rgb_buf);
     if (ret == 0 && rgb_buf.virt_addr != nullptr &&
         rgb_buf.width > 0 && rgb_buf.height > 0)
-    {
-        cv::Mat rgb(rgb_buf.height, rgb_buf.width, CV_8UC3, rgb_buf.virt_addr);
-        cv::cvtColor(rgb, bgr_out, cv::COLOR_RGB2BGR);
-        if (!bgr_out.empty())
-            return true;
+        return true;
 
-        free(rgb_buf.virt_addr);
-        memset(&rgb_buf, 0, sizeof(rgb_buf));
-    }
-
-    // fallback: OpenCV
-    bgr_out = cv::imread(path, cv::IMREAD_COLOR);
-    if (bgr_out.empty())
-        bgr_out = cv::imread(path, cv::IMREAD_UNCHANGED);
-    if (bgr_out.empty())
+    // fallback: OpenCV → RGB buffer
+    cv::Mat bgr = cv::imread(path, cv::IMREAD_COLOR);
+    if (bgr.empty())
+        bgr = cv::imread(path, cv::IMREAD_UNCHANGED);
+    if (bgr.empty())
         return false;
 
-    if (bgr_out.channels() == 4)
-        cv::cvtColor(bgr_out, bgr_out, cv::COLOR_BGRA2BGR);
-    else if (bgr_out.channels() == 1)
-        cv::cvtColor(bgr_out, bgr_out, cv::COLOR_GRAY2BGR);
+    if (bgr.channels() == 4)
+        cv::cvtColor(bgr, bgr, cv::COLOR_BGRA2BGR);
+    else if (bgr.channels() == 1)
+        cv::cvtColor(bgr, bgr, cv::COLOR_GRAY2BGR);
 
     cv::Mat rgb;
-    cv::cvtColor(bgr_out, rgb, cv::COLOR_BGR2RGB);
+    cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
     if (!rgb.isContinuous())
         rgb = rgb.clone();
 
     const size_t nbytes = rgb.total() * rgb.elemSize();
     rgb_buf.virt_addr = (unsigned char *)malloc(nbytes);
     if (!rgb_buf.virt_addr)
-    {
-        bgr_out.release();
         return false;
-    }
     memcpy(rgb_buf.virt_addr, rgb.data, nbytes);
     rgb_buf.width = rgb.cols;
     rgb_buf.height = rgb.rows;
@@ -294,28 +272,17 @@ bool loadImagePair(
     return true;
 }
 
-bool saveVisImage(const std::string &path, const cv::Mat &bgr)
+bool saveVisImage(const std::string &path, image_buffer_t &rgb)
 {
-    if (bgr.empty())
+    if (!rgb.virt_addr || rgb.width <= 0 || rgb.height <= 0)
         return false;
 
-    // 优先 write_image（与采集侧一致，不依赖 OpenCV JPEG）
-    cv::Mat rgb;
-    cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
-    if (!rgb.isContinuous())
-        rgb = rgb.clone();
-
-    image_buffer_t buf;
-    memset(&buf, 0, sizeof(buf));
-    buf.width = rgb.cols;
-    buf.height = rgb.rows;
-    buf.format = IMAGE_FORMAT_RGB888;
-    buf.size = static_cast<int>(rgb.total() * rgb.elemSize());
-    buf.virt_addr = rgb.data;
-
-    if (write_image(path.c_str(), &buf) == 0)
+    if (write_image(path.c_str(), &rgb) == 0)
         return true;
 
+    cv::Mat rgb_mat(rgb.height, rgb.width, CV_8UC3, rgb.virt_addr);
+    cv::Mat bgr;
+    cv::cvtColor(rgb_mat, bgr, cv::COLOR_RGB2BGR);
     return cv::imwrite(path, bgr);
 }
 
@@ -328,19 +295,22 @@ int main(int argc, char **argv)
         cfg_path = argv[1];
 
     auto kv = loadKvConfig(cfg_path);
+    const std::string model_path =
+        kv.count("model_path") ? kv["model_path"]
+                               : "./model/glassobstacle-seg_v001_date_20261120_yolov8s_p0.85-r0.83-map0.76_release-20261123.rknn";
     const std::string input_dir =
         kv.count("input_images_dir") ? kv["input_images_dir"]
                                      : "/home/robot/share/AI_Program/glassobstacleOfflineVis/images_in";
     const std::string output_dir =
         kv.count("output_images_dir") ? kv["output_images_dir"]
                                       : "/home/robot/share/AI_Program/glassobstacleOfflineVis/images_out";
-    ConfigInfo config = readConfig(cfg_path);
+
     printf("[offline] cfg=%s\n", cfg_path);
-    printf("[offline] model=%s\n", config.model_path.c_str());
+    printf("[offline] model=%s\n", model_path.c_str());
     printf("[offline] input_dir=%s\n", input_dir.c_str());
     printf("[offline] output_dir=%s\n", output_dir.c_str());
-    printf("[offline] score_threshold=%.3f (mark: Carpet-like extract/filter/smooth)\n",
-           config.score_threshold);
+    printf("[offline] decode=examples/yolov8_seg_glassobstacle (PROTO=%dx%d, BOX_THRESH=%.2f)\n",
+           PROTO_WEIGHT, PROTO_HEIGHT, BOX_THRESH);
 
     if (!makeDirs(output_dir))
     {
@@ -349,12 +319,23 @@ int main(int argc, char **argv)
     }
 
     init_post_process();
-    Detector detector(config);
+
+    rknn_app_context_t rknn_app_ctx;
+    memset(&rknn_app_ctx, 0, sizeof(rknn_app_ctx));
+    int ret = init_yolov8_seg_model(model_path.c_str(), &rknn_app_ctx);
+    if (ret != 0)
+    {
+        printf("[offline] init_yolov8_seg_model fail ret=%d model=%s\n",
+               ret, model_path.c_str());
+        deinit_post_process();
+        return -1;
+    }
 
     auto images = listImages(input_dir);
     if (images.empty())
     {
         printf("[offline] no images in %s\n", input_dir.c_str());
+        release_yolov8_seg_model(&rknn_app_ctx);
         deinit_post_process();
         return -1;
     }
@@ -366,9 +347,8 @@ int main(int argc, char **argv)
         const std::string &img_path = images[idx];
         printf("\n[offline] (%zu/%zu) %s\n", idx + 1, images.size(), img_path.c_str());
 
-        cv::Mat bgr;
         image_buffer_t src_image;
-        if (!loadImagePair(img_path, bgr, src_image))
+        if (!loadImageRgb(img_path, src_image))
         {
             printf("[offline] read fail: %s\n", img_path.c_str());
             continue;
@@ -377,7 +357,7 @@ int main(int argc, char **argv)
 
         object_detect_result_list od_results;
         memset(&od_results, 0, sizeof(od_results));
-        const int ret = detector.inference_yolov8_model(&src_image, &od_results);
+        ret = inference_yolov8_seg_model(&rknn_app_ctx, &src_image, &od_results);
         if (ret != 0)
         {
             printf("[offline] infer fail ret=%d\n", ret);
@@ -387,12 +367,11 @@ int main(int argc, char **argv)
         }
 
         printf("[offline] det_count=%d\n", od_results.count);
-        drawDetections(bgr, od_results, config.score_threshold);
-        freeOdSegMasks(od_results);
+        drawMaskAndBoxes(src_image, od_results);
 
         const std::string out_path =
             output_dir + "/" + basenameNoExt(img_path) + "_vis.jpg";
-        if (!saveVisImage(out_path, bgr))
+        if (!saveVisImage(out_path, src_image))
         {
             printf("[offline] save fail: %s\n", out_path.c_str());
             if (src_image.virt_addr)
@@ -406,6 +385,7 @@ int main(int argc, char **argv)
             free(src_image.virt_addr);
     }
 
+    release_yolov8_seg_model(&rknn_app_ctx);
     deinit_post_process();
     printf("\n[offline] done, saved %d / %zu\n", ok_cnt, images.size());
     return ok_cnt > 0 ? 0 : -1;

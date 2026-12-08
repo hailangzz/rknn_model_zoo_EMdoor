@@ -25,6 +25,7 @@ onnx 模型转rknn:
 
   编译yolov8_seg项目
     ./build-linux.sh -t rk3588 -a aarch64 -d yolov8_seg_carpet
+    ./build-linux.sh -t rk3588 -a aarch64 -d yolov8_seg_glassobstacle
 
   
   编译接口项目
@@ -60,3 +61,4 @@ onnx 模型转rknn:
 
 
 ./rknn_yolov8_demo model/WireDetectModel.rknn model/wire.jpg
+./rknn_yolov8_seg_demo model/glassobstacle-seg_v001_date_20261120_yolov8s_p0.85-r0.83-map0.76_release-20261123.rknn model/1796696827160_UT-A10XCNA00014A004_glassobstacle_detect_exist_0.906.jpg

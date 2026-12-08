@@ -57,4 +57,4 @@ glassobstacle_inspection_enable=true
 input_images_dir=/home/robot/share/AI_Program/glassobstacleOfflineVis/images_in
 // 标注结果保存目录
 output_images_dir=/home/robot/share/AI_Program/glassobstacleOfflineVis/images_out
-// 离线可视化：直接画模型原始 mark + 框，不做连通域/面积过滤
+// mark 解码对齐 examples/yolov8_seg_glassobstacle（PROTO160 + 合并mask叠加）
