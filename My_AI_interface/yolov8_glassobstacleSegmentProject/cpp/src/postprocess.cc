@@ -361,13 +361,13 @@ void seg_reverse(uint8_t *seg_mask, uint8_t *cropped_seg, uint8_t *seg_mask_real
                  int ori_in_height, int ori_in_width,
                  int y_pad, int x_pad)
 {
+    // 对齐 examples/yolov8_seg_glassobstacle：去 letterbox padding 后 INTER_LINEAR 回原图
     if (y_pad == 0 && x_pad == 0 && ori_in_height == model_in_height && ori_in_width == model_in_width)
     {
         memcpy(seg_mask_real, seg_mask, ori_in_height * ori_in_width);
         return;
     }
 
-    // 1️⃣ 裁掉 padding
     int cropped_index = 0;
     for (int i = 0; i < model_in_height; i++)
     {
@@ -381,16 +381,8 @@ void seg_reverse(uint8_t *seg_mask, uint8_t *cropped_seg, uint8_t *seg_mask_real
             }
         }
     }
-
-    // 2️⃣ 构造 cv::Mat
-    cv::Mat tmp(cropped_height, cropped_width, CV_8UC1, cropped_seg);
-    cv::Mat dst(ori_in_height, ori_in_width, CV_8UC1);
-
-    // 3️⃣ resize 到原图尺寸（非方形输入也能正确）
-    cv::resize(tmp, dst, cv::Size(ori_in_width, ori_in_height), 0, 0, cv::INTER_NEAREST);
-
-    // 4️⃣ 复制数据回 seg_mask_real
-    memcpy(seg_mask_real, dst.data, ori_in_height * ori_in_width);
+    resize_by_opencv_uint8(cropped_seg, cropped_width, cropped_height, 1,
+                           seg_mask_real, ori_in_width, ori_in_height);
 }
 
 static int box_reverse(int position, int boundary, int pad, float scale)
@@ -1197,55 +1189,34 @@ int post_process(rknn_app_context_t *app_ctx,
                  float nms_threshold,
                  object_detect_result_list *od_results)
 {
-    // ---------------------------
-    // 静态内存池（避免反复 malloc）
-    // ---------------------------
-    static float *proto = NULL;
-    static uint8_t *seg_mask = NULL;
-    static uint8_t *single_mask = NULL;
-    static uint8_t *cropped_seg_mask = NULL;
-
-    int model_in_width = app_ctx->model_width;
-    int model_in_height = app_ctx->model_height;
-
-    int proto_size = PROTO_CHANNEL * PROTO_HEIGHT * PROTO_WEIGHT;
-    int max_mask_size = model_in_height * model_in_width;
-
-    // 初始化一次
-    if (!proto)
-    {
-        proto = (float *)malloc(proto_size * sizeof(float));
-        seg_mask = (uint8_t *)malloc(OBJ_NUMB_MAX_SIZE * max_mask_size);
-        single_mask = (uint8_t *)malloc(max_mask_size);
-        cropped_seg_mask = (uint8_t *)malloc(max_mask_size);
-
-        if (!proto || !seg_mask || !single_mask || !cropped_seg_mask)
-        {
-            printf("malloc failed\n");
-            return -1;
-        }
-    }
-
+    // 对齐 examples/yolov8_seg_glassobstacle / OfflineVis：
+    // matmul → resize → crop 到 all_mask_in_one → 一次 seg_reverse → results_seg[0]
     std::vector<float> filterBoxes;
     std::vector<float> objProbs;
     std::vector<int> classId;
     std::vector<float> filterSegments;
     std::vector<float> filterSegments_by_nms;
 
-    memset(od_results, 0, sizeof(object_detect_result_list));
+    const int proto_size = PROTO_CHANNEL * PROTO_HEIGHT * PROTO_WEIGHT;
+    float *proto = (float *)malloc(proto_size * sizeof(float));
+    if (!proto)
+    {
+        printf("malloc proto failed\n");
+        return -1;
+    }
     memset(proto, 0, proto_size * sizeof(float));
+    memset(od_results, 0, sizeof(object_detect_result_list));
 
+    const int model_in_width = app_ctx->model_width;
+    const int model_in_height = app_ctx->model_height;
     int validCount = 0;
-    int dfl_len = app_ctx->output_attrs[0].dims[1] / 4;
+    const int dfl_len = app_ctx->output_attrs[0].dims[1] / 4;
 
-    // ---------------------------
-    // 1️⃣ 解析输出
-    // ---------------------------
     for (int i = 0; i < 13; i++)
     {
-        int grid_h = app_ctx->output_attrs[i].dims[2];
-        int grid_w = app_ctx->output_attrs[i].dims[3];
-        int stride = model_in_height / grid_h;
+        const int grid_h = app_ctx->output_attrs[i].dims[2];
+        const int grid_w = app_ctx->output_attrs[i].dims[3];
+        const int stride = model_in_height / grid_h;
 
         if (app_ctx->is_quant)
         {
@@ -1268,11 +1239,11 @@ int post_process(rknn_app_context_t *app_ctx,
     }
 
     if (validCount <= 0)
+    {
+        free(proto);
         return 0;
+    }
 
-    // ---------------------------
-    // 2️⃣ NMS
-    // ---------------------------
     std::vector<int> indexArray(validCount);
     for (int i = 0; i < validCount; i++)
         indexArray[i] = i;
@@ -1284,7 +1255,6 @@ int post_process(rknn_app_context_t *app_ctx,
         nms(validCount, filterBoxes, classId, indexArray, c, nms_threshold);
 
     int last_count = 0;
-
     std::vector<float> filterBoxes_by_nms;
     std::vector<int> cls_id;
 
@@ -1293,108 +1263,102 @@ int post_process(rknn_app_context_t *app_ctx,
         if (indexArray[i] == -1 || last_count >= OBJ_NUMB_MAX_SIZE)
             continue;
 
-        int n = indexArray[i];
+        const int n = indexArray[i];
+        const float x1 = filterBoxes[n * 4 + 0];
+        const float y1 = filterBoxes[n * 4 + 1];
+        const float x2 = x1 + filterBoxes[n * 4 + 2];
+        const float y2 = y1 + filterBoxes[n * 4 + 3];
 
-        float x1 = filterBoxes[n * 4 + 0];
-        float y1 = filterBoxes[n * 4 + 1];
-        float x2 = x1 + filterBoxes[n * 4 + 2];
-        float y2 = y1 + filterBoxes[n * 4 + 3];
-
+        // crop_mask 需要模型坐标
         filterBoxes_by_nms.push_back(x1);
         filterBoxes_by_nms.push_back(y1);
         filterBoxes_by_nms.push_back(x2);
         filterBoxes_by_nms.push_back(y2);
-
         cls_id.push_back(classId[n]);
 
         for (int k = 0; k < PROTO_CHANNEL; k++)
             filterSegments_by_nms.push_back(filterSegments[n * PROTO_CHANNEL + k]);
 
-        od_results->results[last_count].box.left = x1;
-        od_results->results[last_count].box.top = y1;
-        od_results->results[last_count].box.right = x2;
-        od_results->results[last_count].box.bottom = y2;
+        od_results->results[last_count].box.left =
+            box_reverse(x1, model_in_width, letter_box->x_pad, letter_box->scale);
+        od_results->results[last_count].box.top =
+            box_reverse(y1, model_in_height, letter_box->y_pad, letter_box->scale);
+        od_results->results[last_count].box.right =
+            box_reverse(x2, model_in_width, letter_box->x_pad, letter_box->scale);
+        od_results->results[last_count].box.bottom =
+            box_reverse(y2, model_in_height, letter_box->y_pad, letter_box->scale);
         od_results->results[last_count].prop = objProbs[i];
         od_results->results[last_count].cls_id = classId[n];
-
-        // 还原原图坐标
-        od_results->results[last_count].box.left = box_reverse(od_results->results[last_count].box.left, model_in_width, letter_box->x_pad, letter_box->scale);
-        od_results->results[last_count].box.top = box_reverse(od_results->results[last_count].box.top, model_in_height, letter_box->y_pad, letter_box->scale);
-        od_results->results[last_count].box.right = box_reverse(od_results->results[last_count].box.right, model_in_width, letter_box->x_pad, letter_box->scale);
-        od_results->results[last_count].box.bottom = box_reverse(od_results->results[last_count].box.bottom, model_in_height, letter_box->y_pad, letter_box->scale);
-
         last_count++;
     }
 
     od_results->count = last_count;
-
-    int boxes_num = std::min(last_count, 5); // 👉 限制数量（防OOM）
-
+    const int boxes_num = last_count;
     if (boxes_num <= 0)
-        return 0;
-
-    // ---------------------------
-    // 3️⃣ matmul + resize
-    // ---------------------------
-    uint8_t *matmul_out = (uint8_t *)malloc(boxes_num * PROTO_HEIGHT * PROTO_WEIGHT);
-
-    matmul_by_cpu_uint8(filterSegments_by_nms,
-                        proto,
-                        matmul_out,
-                        boxes_num,
-                        PROTO_CHANNEL,
-                        PROTO_HEIGHT * PROTO_WEIGHT);
-
-    resize_by_opencv_uint8(matmul_out,
-                           PROTO_WEIGHT,
-                           PROTO_HEIGHT,
-                           boxes_num,
-                           seg_mask,
-                           model_in_width,
-                           model_in_height);
-
-    free(matmul_out);
-
-    // ---------------------------
-    // 4️⃣ mask处理（关键修复点）
-    // ---------------------------
-    for (int i = 0; i < boxes_num; i++)
     {
-        int ori_size = app_ctx->input_image_width * app_ctx->input_image_height;
-
-        // 👉 分配输出mask（避免段错误）
-        if (!od_results->results_seg[i].seg_mask)
-        {
-            od_results->results_seg[i].seg_mask =
-                (uint8_t *)malloc(ori_size);
-        }
-
-        memset(single_mask, 0, max_mask_size);
-
-        crop_mask_uint8(seg_mask,
-                        single_mask,
-                        &filterBoxes_by_nms[i * 4],
-                        1,
-                        &cls_id[i],
-                        model_in_height,
-                        model_in_width);
-
-        int cropped_height = model_in_height - letter_box->y_pad * 2;
-        int cropped_width = model_in_width - letter_box->x_pad * 2;
-
-        seg_reverse(single_mask,
-                    cropped_seg_mask,
-                    od_results->results_seg[i].seg_mask,
-                    model_in_height,
-                    model_in_width,
-                    cropped_height,
-                    cropped_width,
-                    app_ctx->input_image_height,
-                    app_ctx->input_image_width,
-                    letter_box->y_pad,
-                    letter_box->x_pad);
+        free(proto);
+        return 0;
     }
 
+    uint8_t *matmul_out =
+        (uint8_t *)malloc(boxes_num * PROTO_HEIGHT * PROTO_WEIGHT * sizeof(uint8_t));
+    uint8_t *seg_mask =
+        (uint8_t *)malloc(boxes_num * model_in_height * model_in_width * sizeof(uint8_t));
+    uint8_t *all_mask_in_one =
+        (uint8_t *)malloc(model_in_height * model_in_width * sizeof(uint8_t));
+    if (!matmul_out || !seg_mask || !all_mask_in_one)
+    {
+        printf("malloc mask buffers failed\n");
+        free(matmul_out);
+        free(seg_mask);
+        free(all_mask_in_one);
+        free(proto);
+        return -1;
+    }
+
+    matmul_by_cpu_uint8(filterSegments_by_nms, proto, matmul_out,
+                        boxes_num, PROTO_CHANNEL, PROTO_HEIGHT * PROTO_WEIGHT);
+    resize_by_opencv_uint8(matmul_out, PROTO_WEIGHT, PROTO_HEIGHT, boxes_num,
+                           seg_mask, model_in_width, model_in_height);
+
+    memset(all_mask_in_one, 0, model_in_height * model_in_width * sizeof(uint8_t));
+    crop_mask_uint8(seg_mask, all_mask_in_one, filterBoxes_by_nms.data(),
+                    boxes_num, cls_id.data(), model_in_height, model_in_width);
+
+    const int cropped_height = model_in_height - letter_box->y_pad * 2;
+    const int cropped_width = model_in_width - letter_box->x_pad * 2;
+    const int ori_in_height = app_ctx->input_image_height;
+    const int ori_in_width = app_ctx->input_image_width;
+    uint8_t *cropped_seg_mask =
+        (uint8_t *)malloc(cropped_height * cropped_width * sizeof(uint8_t));
+    uint8_t *real_seg_mask =
+        (uint8_t *)malloc(ori_in_height * ori_in_width * sizeof(uint8_t));
+    if (!cropped_seg_mask || !real_seg_mask)
+    {
+        printf("malloc seg_reverse buffers failed\n");
+        free(cropped_seg_mask);
+        free(real_seg_mask);
+        free(all_mask_in_one);
+        free(seg_mask);
+        free(matmul_out);
+        free(proto);
+        return -1;
+    }
+
+    seg_reverse(all_mask_in_one, cropped_seg_mask, real_seg_mask,
+                model_in_height, model_in_width,
+                cropped_height, cropped_width,
+                ori_in_height, ori_in_width,
+                letter_box->y_pad, letter_box->x_pad);
+
+    // 合并 mask 放在 [0]（与 OfflineVis / example 一致）
+    od_results->results_seg[0].seg_mask = real_seg_mask;
+
+    free(cropped_seg_mask);
+    free(all_mask_in_one);
+    free(seg_mask);
+    free(matmul_out);
+    free(proto);
     return 0;
 }
 
@@ -1549,6 +1513,85 @@ bool keepLargestMaskComponentInplace(
     printf("[glass] keep-largest-cc: components=%d kept=%d main_area=%d\n",
            n_labels - 1, kept, best_area);
     return kept > 0;
+}
+
+void filterSmallMarkBlobsInBoxes(
+    uint8_t *seg_mask,
+    int width,
+    int height,
+    const object_detect_result_list &od_results,
+    int min_area,
+    float keep_ratio)
+{
+    if (!seg_mask || width <= 1 || height <= 1 || od_results.count <= 0)
+        return;
+
+    cv::Mat full(height, width, CV_8UC1, seg_mask);
+
+    for (int i = 0; i < od_results.count; ++i)
+    {
+        const image_rect_t &box = od_results.results[i].box;
+        const int x1 = std::max(0, box.left);
+        const int y1 = std::max(0, box.top);
+        const int x2 = std::min(width, box.right);
+        const int y2 = std::min(height, box.bottom);
+        if (x2 - x1 <= 1 || y2 - y1 <= 1)
+            continue;
+
+        const cv::Rect roi(x1, y1, x2 - x1, y2 - y1);
+        cv::Mat roi_mask = full(roi).clone();
+
+        cv::Mat bin;
+        cv::threshold(roi_mask, bin, 0, 255, cv::THRESH_BINARY);
+
+        cv::Mat labels, stats, centroids;
+        const int n_labels =
+            cv::connectedComponentsWithStats(bin, labels, stats, centroids, 8, CV_32S);
+        if (n_labels <= 1)
+        {
+            full(roi).setTo(0);
+            continue;
+        }
+
+        int best_label = 1;
+        int best_area = stats.at<int>(1, cv::CC_STAT_AREA);
+        for (int lb = 2; lb < n_labels; ++lb)
+        {
+            const int a = stats.at<int>(lb, cv::CC_STAT_AREA);
+            if (a > best_area)
+            {
+                best_area = a;
+                best_label = lb;
+            }
+        }
+
+        if (best_area < std::max(1, min_area))
+        {
+            full(roi).setTo(0);
+            continue;
+        }
+
+        cv::Mat keep_bin = cv::Mat::zeros(bin.size(), CV_8UC1);
+        int kept = 0;
+        for (int lb = 1; lb < n_labels; ++lb)
+        {
+            const int a = stats.at<int>(lb, cv::CC_STAT_AREA);
+            const bool is_main = (lb == best_label);
+            const bool is_large_secondary =
+                (a >= static_cast<int>(keep_ratio * static_cast<float>(best_area)));
+            if (!is_main && !is_large_secondary)
+                continue;
+            keep_bin.setTo(255, labels == lb);
+            ++kept;
+        }
+
+        cv::Mat cleaned = cv::Mat::zeros(roi_mask.size(), CV_8UC1);
+        roi_mask.copyTo(cleaned, keep_bin);
+        cleaned.copyTo(full(roi));
+
+        printf("[glass] box%d: cc=%d kept=%d main_area=%d (drop small blobs)\n",
+               i, n_labels - 1, kept, best_area);
+    }
 }
 
 void extract_seg_mask_contours(
@@ -1889,8 +1932,10 @@ bool extractStableGlassBottomLineFromMask(
     int median_k,
     bool fit_straight_line,
     int fit_sample_num,
+    int overlap_tol_px,
     std::vector<cv::Point> &bottom_line_px)
 {
+    // OfflineVis 融合版：Huber 拟合 ∩ mask 下沿最长重合段，截断到框内
     bottom_line_px.clear();
     if (!seg_mask || width <= 1 || height <= 1)
         return false;
@@ -1904,16 +1949,11 @@ bool extractStableGlassBottomLineFromMask(
     if (roi_w < 3 || roi_h < 3)
         return false;
 
-    // ---------------------------------------------------------
-    // 按列剪影下沿：降噪 → 最大连通域 → 每列 max-y → 中值 → 可选直线拟合
-    // 质量不足时返回 false，由调用方回退框底边
-    // ---------------------------------------------------------
     cv::Mat full(height, width, CV_8UC1, const_cast<uint8_t *>(seg_mask));
-    cv::Rect roi(left, top, roi_w, roi_h);
+    const cv::Rect roi(left, top, roi_w, roi_h);
     cv::Mat roi_mask;
     cv::threshold(full(roi), roi_mask, 0, 255, cv::THRESH_BINARY);
 
-    // 开运算去毛刺 + 闭运算填小孔
     cv::Mat kernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(3, 3));
     cv::morphologyEx(roi_mask, roi_mask, cv::MORPH_OPEN, kernel);
     cv::morphologyEx(roi_mask, roi_mask, cv::MORPH_CLOSE, kernel);
@@ -1938,11 +1978,9 @@ bool extractStableGlassBottomLineFromMask(
 
     const double box_area = static_cast<double>(roi_w) * static_cast<double>(roi_h);
     const double fill_ratio = static_cast<double>(best_area) / (box_area + 1e-6);
-    // 面积过小 / 过碎：视为 mask 质量差
     if (best_area < 80 || fill_ratio < 0.03)
     {
-        printf("[glass] mask-bottom reject: area=%d fill=%.3f (too weak)\n",
-               best_area, fill_ratio);
+        printf("[glass] mask-bottom reject: area=%d fill=%.3f\n", best_area, fill_ratio);
         return false;
     }
 
@@ -1960,7 +1998,6 @@ bool extractStableGlassBottomLineFromMask(
     {
         ++expected_cols;
         int found_y = -1;
-        // 自下而上：第一个前景像素即该列下沿
         for (int y = roi_h - 1; y >= 0; --y)
         {
             if (clean.at<uint8_t>(y, x) > 0)
@@ -1986,7 +2023,6 @@ bool extractStableGlassBottomLineFromMask(
         return false;
     }
 
-    // 1D 中值抑制毛刺；窗口过大易抹平倾斜，上限 7
     medianFilter1D(ys, std::min(std::max(1, median_k), 7));
 
     std::vector<cv::Point> raw_line;
@@ -2004,14 +2040,28 @@ bool extractStableGlassBottomLineFromMask(
     }
     const float stick_ratio =
         static_cast<float>(stick_cnt) / static_cast<float>(raw_line.size());
-
-    // 几乎整条贴齐框底且 y 跨度极小：更像噪声/裁剪伪影，回退框底更稳
     if (stick_ratio > 0.90f && (y_max - y_min) <= 2)
     {
-        printf("[glass] mask-bottom reject: stick=%.2f y_span=%d (degenerate)\n",
+        printf("[glass] mask-bottom reject: stick=%.2f y_span=%d\n",
                stick_ratio, y_max - y_min);
         return false;
     }
+
+    auto maskBottomAtX = [&](int x_img) -> int {
+        const int lx = x_img - left;
+        if (lx < 0 || lx >= roi_w)
+            return -1;
+        for (int y = roi_h - 1; y >= 0; --y)
+        {
+            if (clean.at<uint8_t>(y, lx) > 0)
+                return top + y;
+        }
+        return -1;
+    };
+
+    const int overlap_tol = std::max(1, overlap_tol_px);
+    float fit_x0 = 0.f, fit_y0 = 0.f, fit_vx = 1.f, fit_vy = 0.f;
+    bool have_fit = false;
 
     if (fit_straight_line && raw_line.size() >= 3)
     {
@@ -2022,39 +2072,118 @@ bool extractStableGlassBottomLineFromMask(
 
         cv::Vec4f line;
         cv::fitLine(pts, line, cv::DIST_HUBER, 0, 0.01, 0.01);
-        const float vx = line[0];
-        const float vy = line[1];
-        const float x0 = line[2];
-        const float y0 = line[3];
-
-        if (std::fabs(vx) > 1e-6f)
+        if (std::fabs(line[0]) > 1e-6f)
         {
-            const float x0f = static_cast<float>(xs.front());
-            const float x1f = static_cast<float>(xs.back());
-            const int n = std::max(2, fit_sample_num);
-            bottom_line_px.reserve(static_cast<size_t>(n));
-            for (int i = 0; i < n; ++i)
-            {
-                const float t = static_cast<float>(i) / static_cast<float>(n - 1);
-                const float x = x0f + t * (x1f - x0f);
-                const float y = y0 + (x - x0) * (vy / vx);
-                int xi = static_cast<int>(std::round(x));
-                int yi = static_cast<int>(std::round(y));
-                xi = std::max(0, std::min(xi, width - 1));
-                yi = std::max(0, std::min(yi, height - 1));
-                bottom_line_px.emplace_back(xi, yi);
-            }
-
-            printf("[glass] bottom-line(col-maxy): raw=%zu fit=%zu y=[%d,%d] stick=%.2f hit=%.2f slope=%.3f\n",
-                   raw_line.size(), bottom_line_px.size(), y_min, y_max, stick_ratio, hit_ratio,
-                   vy / vx);
-            return bottom_line_px.size() >= 2;
+            fit_vx = line[0];
+            fit_vy = line[1];
+            fit_x0 = line[2];
+            fit_y0 = line[3];
+            have_fit = true;
         }
     }
 
-    bottom_line_px = std::move(raw_line);
-    printf("[glass] bottom-line(col-maxy): pts=%zu y=[%d,%d] stick=%.2f hit=%.2f (no fit)\n",
-           bottom_line_px.size(), y_min, y_max, stick_ratio, hit_ratio);
+    auto yFitAtX = [&](int x) -> int {
+        if (!have_fit)
+            return -1;
+        const float y = fit_y0 + (static_cast<float>(x) - fit_x0) * (fit_vy / fit_vx);
+        return static_cast<int>(std::round(y));
+    };
+
+    const int x_lo = std::max(left, xs.front());
+    const int x_hi = std::min(right, xs.back());
+    std::vector<int> sample_xs;
+    std::vector<char> overlap;
+    std::vector<int> y_fit_s;
+
+    for (int x = x_lo; x <= x_hi; x += step)
+    {
+        const int y_mask = maskBottomAtX(x);
+        if (y_mask < 0)
+        {
+            sample_xs.push_back(x);
+            overlap.push_back(0);
+            y_fit_s.push_back(0);
+            continue;
+        }
+        int y_fit = have_fit ? yFitAtX(x) : y_mask;
+        y_fit = std::max(top, std::min(y_fit, bottom));
+        sample_xs.push_back(x);
+        y_fit_s.push_back(y_fit);
+        overlap.push_back(std::abs(y_fit - y_mask) <= overlap_tol ? 1 : 0);
+    }
+
+    int best_s = -1, best_e = -1, best_len = 0;
+    int run_s = -1;
+    for (int i = 0; i <= static_cast<int>(overlap.size()); ++i)
+    {
+        const bool on = (i < static_cast<int>(overlap.size()) && overlap[static_cast<size_t>(i)]);
+        if (on && run_s < 0)
+            run_s = i;
+        if (!on && run_s >= 0)
+        {
+            const int len = i - run_s;
+            if (len > best_len)
+            {
+                best_len = len;
+                best_s = run_s;
+                best_e = i - 1;
+            }
+            run_s = -1;
+        }
+    }
+
+    if (best_len >= 2 && best_s >= 0)
+    {
+        for (int i = best_s; i <= best_e; ++i)
+        {
+            const int xi = std::max(left, std::min(sample_xs[static_cast<size_t>(i)], right));
+            const int yi = std::max(top, std::min(y_fit_s[static_cast<size_t>(i)], bottom));
+            if (bottom_line_px.empty() ||
+                bottom_line_px.back().x != xi ||
+                bottom_line_px.back().y != yi)
+            {
+                bottom_line_px.emplace_back(xi, yi);
+            }
+        }
+        printf("[glass] bottom-line(fuse): raw=%zu overlap_run=%d x=[%d,%d] tol=%d "
+               "y=[%d,%d] stick=%.2f hit=%.2f fit=%d slope=%.3f\n",
+               raw_line.size(), best_len,
+               sample_xs[static_cast<size_t>(best_s)],
+               sample_xs[static_cast<size_t>(best_e)],
+               overlap_tol, y_min, y_max, stick_ratio, hit_ratio,
+               have_fit ? 1 : 0,
+               have_fit ? (fit_vy / fit_vx) : 0.0f);
+        return bottom_line_px.size() >= 2;
+    }
+
+    if (have_fit)
+    {
+        const int n = std::max(2, fit_sample_num);
+        const float x0f = static_cast<float>(x_lo);
+        const float x1f = static_cast<float>(x_hi);
+        for (int i = 0; i < n; ++i)
+        {
+            const float t = static_cast<float>(i) / static_cast<float>(n - 1);
+            const float x = x0f + t * (x1f - x0f);
+            int xi = static_cast<int>(std::round(x));
+            int yi = yFitAtX(xi);
+            xi = std::max(left, std::min(xi, right));
+            yi = std::max(top, std::min(yi, bottom));
+            bottom_line_px.emplace_back(xi, yi);
+        }
+        printf("[glass] bottom-line(fit-clamp): pts=%zu x=[%d,%d]\n",
+               bottom_line_px.size(), x_lo, x_hi);
+        return bottom_line_px.size() >= 2;
+    }
+
+    for (size_t i = 0; i < raw_line.size(); ++i)
+    {
+        cv::Point p = raw_line[i];
+        p.x = std::max(left, std::min(p.x, right));
+        p.y = std::max(top, std::min(p.y, bottom));
+        bottom_line_px.push_back(p);
+    }
+    printf("[glass] bottom-line(raw-clamp): pts=%zu\n", bottom_line_px.size());
     return bottom_line_px.size() >= 2;
 }
 

@@ -83,6 +83,7 @@ bool base_reload_runtime_config()
     g_ctx.config.bottom_line_median_k = new_cfg.bottom_line_median_k;
     g_ctx.config.bottom_line_fit_straight = new_cfg.bottom_line_fit_straight;
     g_ctx.config.bottom_line_fit_sample_num = new_cfg.bottom_line_fit_sample_num;
+    g_ctx.config.bottom_line_overlap_tol_px = new_cfg.bottom_line_overlap_tol_px;
     g_ctx.config.floating_bottom_gap_ratio = new_cfg.floating_bottom_gap_ratio;
     g_ctx.config.glass_floating_assume_height_m = new_cfg.glass_floating_assume_height_m;
     g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
@@ -259,6 +260,18 @@ bool real_detect_infer(
 
     float box_max_prop = 0.0f;
 
+    // OfflineVis 对齐：合并 mask 在 results_seg[0]，先做框内主 mark 误检过滤
+    uint8_t *combined_mask = nullptr;
+    if (od_results.count >= 1 && od_results.results_seg[0].seg_mask)
+    {
+        combined_mask = od_results.results_seg[0].seg_mask;
+        filterSmallMarkBlobsInBoxes(
+            combined_mask,
+            src_image.width,
+            src_image.height,
+            od_results);
+    }
+
     // ========================================================
     // 遍历检测结果
     // ========================================================
@@ -286,80 +299,48 @@ bool real_detect_infer(
             continue;
         }
 
-        if (!od_results.results_seg)
+        if (!combined_mask)
         {
-            printf("results_seg is null!\n");
-            continue;
-        }
-
-        object_segment_result *seg =
-            &od_results.results_seg[i];
-
-        if (!seg || !seg->seg_mask)
-        {
-            printf("seg ptr / mask invalid!\n");
+            printf("combined seg_mask is null!\n");
             continue;
         }
 
         ObjectCameraDetectResult one;
 
         // ====================================================
-        // 输出 mark 轮廓：只去掉与主体分离的小飞点（对角底角误检），
-        // 不做形态学/平滑，尽量保持模型原始边缘
+        // OfflineVis：融合下边缘线（拟合 ∩ mask 下沿重合段）
+        // 作为 mark 输出；失败则回退框底边
         // ====================================================
 
-        if (!keepLargestMaskComponentInplace(
-                seg->seg_mask,
-                src_image.width,
-                src_image.height,
-                50))
-        {
-            printf("[filter] reject: no valid mask component, prop=%.3f\n", det->prop);
-            if (seg->seg_mask)
-            {
-                free(seg->seg_mask);
-                seg->seg_mask = nullptr;
-            }
-            continue;
-        }
-
-        std::vector<std::vector<cv::Point>> contours;
-        extract_seg_mask_contours(
-            seg,
+        std::vector<cv::Point> bottom_line;
+        bool ok = extractStableGlassBottomLineFromMask(
+            combined_mask,
             src_image.width,
             src_image.height,
-            contours);
-
-        if (contours.empty())
+            det->box,
+            g_ctx.config.bottom_line_sample_step_px,
+            g_ctx.config.bottom_line_median_k,
+            g_ctx.config.bottom_line_fit_straight,
+            g_ctx.config.bottom_line_fit_sample_num,
+            g_ctx.config.bottom_line_overlap_tol_px,
+            bottom_line);
+        if (!ok)
         {
-            printf("[filter] reject: empty mark contours, prop=%.3f\n", det->prop);
+            extractBBoxBottomLine(
+                det->box,
+                g_ctx.config.bottom_line_fit_sample_num,
+                bottom_line);
+            printf("[glass] box%d: fallback bbox bottom line, pts=%zu prop=%.3f\n",
+                   i, bottom_line.size(), det->prop);
+        }
+        if (bottom_line.size() < 2)
+        {
+            printf("[filter] reject: empty bottom line, prop=%.3f\n", det->prop);
             continue;
         }
-
-        // 轮廓层再保险：丢掉相对最大块过小的外轮廓飞点
-        double max_area = 0.0;
-        for (const auto &cnt : contours)
-            max_area = std::max(max_area, cv::contourArea(cnt));
 
         std::vector<std::vector<cv::Point>> contours_keep;
-        contours_keep.reserve(contours.size());
-        for (auto &cnt : contours)
-        {
-            if (cnt.size() < 3)
-                continue;
-            const double a = cv::contourArea(cnt);
-            if (a < 20.0)
-                continue;
-            if (max_area > 1.0 && a < 0.35 * max_area)
-                continue; // 对角小块误检
-            contours_keep.push_back(std::move(cnt));
-        }
-        if (contours_keep.empty())
-        {
-            printf("[filter] reject: all mark contours filtered, prop=%.3f\n", det->prop);
-            continue;
-        }
-
+        contours_keep.push_back(std::move(bottom_line));
         one.object_contours_mark_point = contours_keep;
 
         memset(&det->camera_coordinates, 0, sizeof(det->camera_coordinates));
@@ -382,8 +363,10 @@ bool real_detect_infer(
         ObjectSize3D size{};
         const float width =
             calcObjectSizeByAverage(one, size) ? size.width : -1.0f;
-        printf("[glass] raw-mark cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f\n",
-               one.object_contours_mark_point.size(),
+        printf("[glass] bottom-line cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f\n",
+               one.object_contours_mark_point.empty()
+                   ? 0
+                   : one.object_contours_mark_point[0].size(),
                one.add_edge_point_single_pixel_camera_coordinates.size(),
                width,
                nearest_check,

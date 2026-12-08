@@ -119,11 +119,12 @@ ConfigInfo readConfig(const std::string &filename)
     cfg_values.max_object_width_m = get_float("max_object_width_m", 6.0f);
     cfg_values.min_object_height_m = get_float("min_object_height_m", 0.3f);
 
-    cfg_values.bottom_line_sample_step_px = get_int("bottom_line_sample_step_px", 4);
-    cfg_values.bottom_line_median_k = get_int("bottom_line_median_k", 9);
+    cfg_values.bottom_line_sample_step_px = get_int("bottom_line_sample_step_px", 2);
+    cfg_values.bottom_line_median_k = get_int("bottom_line_median_k", 5);
     cfg_values.bottom_line_fit_straight =
         (get_str("bottom_line_fit_straight", "true") == "true");
     cfg_values.bottom_line_fit_sample_num = get_int("bottom_line_fit_sample_num", 8);
+    cfg_values.bottom_line_overlap_tol_px = get_int("bottom_line_overlap_tol_px", 10);
     cfg_values.floating_bottom_gap_ratio = get_float("floating_bottom_gap_ratio", 0.10f);
     // 悬空底边离地高度；需低于相机高度，否则退回地面求交
     cfg_values.glass_floating_assume_height_m = get_float("glass_floating_assume_height_m", 0.05f);

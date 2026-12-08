@@ -90,6 +90,8 @@ struct ConfigInfo
     bool bottom_line_fit_straight;
     // 拟合直线上输出采样点数
     int bottom_line_fit_sample_num;
+    // 拟合线与 mask 下沿重合容忍（像素）；只保留最长重合段
+    int bottom_line_overlap_tol_px;
     // (img_h - box.bottom)/img_h 超过该比例，视为底边未接地（悬空窗）
     float floating_bottom_gap_ratio;
     // 悬空时假设玻璃底边离地高度（米），用于射线与水平面求交

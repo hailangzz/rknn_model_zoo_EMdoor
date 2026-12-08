@@ -52,12 +52,13 @@ min_object_width_m=0.3
 max_object_width_m=6.0
 min_object_height_m=0.3
 
-//玻璃 mark 输出：降噪后直接输出整块分割轮廓（不再抽底边线）
-//下列 bottom_line_* 保留兼容，当前主路径不再依赖
+//玻璃 mark：对齐 OfflineVis
+//解码=example(PROTO160+合并mask)；框内主mark过滤；融合下边缘(拟合∩mask下沿)输出
 bottom_line_sample_step_px=2
 bottom_line_median_k=5
 bottom_line_fit_straight=true
 bottom_line_fit_sample_num=8
+bottom_line_overlap_tol_px=10
 //框底离图像底空隙比例超过该值 → 判定悬空（未接地）
 floating_bottom_gap_ratio=0.10
 //悬空时假设底边离地高度（米），须小于相机高度(~0.21)，否则自动退回地面

@@ -20,14 +20,11 @@
 #define PROP_BOX_SIZE (5 + OBJ_CLASS_NUM)
 
 #define PROTO_CHANNEL 32
-// #define PROTO_HEIGHT 160
-// #define PROTO_WEIGHT 160
-#define PROTO_HEIGHT 240
-#define PROTO_WEIGHT 240
+// 与 examples/yolov8_seg_glassobstacle / OfflineVis 一致（640 模型 proto=160）
+#define PROTO_HEIGHT 160
+#define PROTO_WEIGHT 160
 // #define PROTO_HEIGHT 240
-// #define PROTO_WEIGHT 144
-// #define PROTO_HEIGHT 320
-// #define PROTO_WEIGHT 320
+// #define PROTO_WEIGHT 240
 
 #define N_CLASS_COLORS 20
 
@@ -68,6 +65,15 @@ bool keepLargestMaskComponentInplace(
     int height,
     int min_area = 50);
 
+// 每个目标框内：只保留主 mark（最大块及接近主体的大块），去掉其余小误检
+void filterSmallMarkBlobsInBoxes(
+    uint8_t *seg_mask,
+    int width,
+    int height,
+    const object_detect_result_list &od_results,
+    int min_area = 50,
+    float keep_ratio = 0.35f);
+
 void extract_seg_mask_contours(
     object_segment_result *seg, // 只操作单个目标的 seg_mask
     int width,
@@ -98,7 +104,7 @@ bool extractGlassBottomContactLine(
     int sample_step_px,
     std::vector<cv::Point> &bottom_line_px);
 
-// 稳定提取：ROI 降噪后按列取 mask 剪影下沿（max-y）；质量差返回 false 供回退框底
+// 稳定提取（OfflineVis 融合版）：Huber 直线拟合 ∩ mask 按列下沿最长重合段；截断到框内
 bool extractStableGlassBottomLineFromMask(
     const uint8_t *seg_mask,
     int width,
@@ -108,6 +114,7 @@ bool extractStableGlassBottomLineFromMask(
     int median_k,
     bool fit_straight_line,
     int fit_sample_num,
+    int overlap_tol_px,
     std::vector<cv::Point> &bottom_line_px);
 
 // 兜底：检测框底边 (left,bottom)-(right,bottom)
