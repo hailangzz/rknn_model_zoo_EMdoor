@@ -39,6 +39,18 @@ typedef struct {
 bool base_model_init(
     const char *config_path);
 
+/* ================= 运行时热加载 cfg（不重载模型） ================= */
+
+bool base_reload_runtime_config();
+
+/* 读取 cfg：是否由本配置控制线材巡检 rosparam */
+
+bool base_get_wire_inspection_enable_ctrl_by_cfg();
+
+/* 读取 cfg 中的线材巡检开关值（仅 ctrl_by_cfg=true 时供 ROS 写入 rosparam） */
+
+bool base_get_wire_inspection_enable();
+
 /* ================= 普通推理 ================= */
 
 bool real_detect_infer(

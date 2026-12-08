@@ -72,4 +72,9 @@ struct ConfigInfo
     std::string save_images_path_spatial_location_val;
     bool is_save_debug_images;
     int fps_limit;
+
+    // true=由本 cfg 写入/覆盖 rosparam；false=不写，只跟随系统侧
+    bool wire_inspection_enable_ctrl_by_cfg;
+    // 对应 rosparam: /task_manager/wire_inspection_enable（仅 ctrl_by_cfg=true 时生效）
+    bool wire_inspection_enable;
 };

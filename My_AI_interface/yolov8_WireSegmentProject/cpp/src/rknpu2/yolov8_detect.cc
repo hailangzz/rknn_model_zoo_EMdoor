@@ -15,52 +15,115 @@ ConfigInfo readConfig(const std::string &filename)
     std::string line;
     while (std::getline(file, line))
     {
-        if (line.empty() || line[0] == '#')
+        auto ltrim = [](std::string &s) {
+            size_t p = s.find_first_not_of(" \t\r\n");
+            if (p == std::string::npos)
+            {
+                s.clear();
+                return;
+            }
+            s.erase(0, p);
+        };
+        ltrim(line);
+
+        if (line.empty() || line[0] == '#' ||
+            (line.size() >= 2 && line[0] == '/' && line[1] == '/'))
             continue; // 跳过空行和注释
 
         std::istringstream iss(line);
         std::string key, value;
         if (std::getline(iss, key, '=') && std::getline(iss, value))
         {
+            auto trim = [](std::string &s) {
+                size_t b = s.find_first_not_of(" \t\r\n");
+                size_t e = s.find_last_not_of(" \t\r\n");
+                if (b == std::string::npos)
+                {
+                    s.clear();
+                    return;
+                }
+                s = s.substr(b, e - b + 1);
+            };
+            trim(key);
+            trim(value);
             config[key] = value;
         }
     }
 
-    cfg_values.task_name = config["task_name"].c_str();
-    cfg_values.model_path = config["model_path"].c_str();
-    cfg_values.input_width = std::stoi(config["input_width"]);
-    cfg_values.input_height = std::stoi(config["input_height"]);
+    auto get_str = [&](const std::string &k, const std::string &def = "") -> std::string {
+        auto it = config.find(k);
+        return (it != config.end() && !it->second.empty()) ? it->second : def;
+    };
+    auto get_int = [&](const std::string &k, int def) -> int {
+        const std::string v = get_str(k);
+        if (v.empty())
+            return def;
+        try
+        {
+            return std::stoi(v);
+        }
+        catch (...)
+        {
+            return def;
+        }
+    };
+    auto get_float = [&](const std::string &k, float def) -> float {
+        const std::string v = get_str(k);
+        if (v.empty())
+            return def;
+        try
+        {
+            return std::stof(v);
+        }
+        catch (...)
+        {
+            return def;
+        }
+    };
+    auto get_bool = [&](const std::string &k, bool def) -> bool {
+        const std::string v = get_str(k);
+        if (v.empty())
+            return def;
+        return (v == "true" || v == "1" || v == "True" || v == "TRUE");
+    };
 
-    cfg_values.score_threshold = std::stof(config["score_threshold"]); // 输入图片尺寸
-    cfg_values.max_frame_threshold = std::stoi(config["max_frame_threshold"]);
-    cfg_values.BASE_AREA = std::stoi(config["BASE_AREA"]);
+    cfg_values.task_name = get_str("task_name", "wire_detect");
+    cfg_values.model_path = get_str("model_path");
+    cfg_values.input_width = get_int("input_width", 960);
+    cfg_values.input_height = get_int("input_height", 960);
 
-    cfg_values.camera_z_axle_top_resize_rate = std::stof(config["camera_z_axle_top_resize_rate"]); // 相机坐标系，Z轴远端缩放比例
-    cfg_values.camera_z_axle_polyfit_w0 = std::stof(config["camera_z_axle_polyfit_w0"]);
-    cfg_values.camera_z_axle_polyfit_w1 = std::stof(config["camera_z_axle_polyfit_w1"]);
-    cfg_values.camera_z_axle_polyfit_w2 = std::stof(config["camera_z_axle_polyfit_w2"]);
+    cfg_values.score_threshold = get_float("score_threshold", 0.7f);
+    cfg_values.max_frame_threshold = get_int("max_frame_threshold", 3);
+    cfg_values.BASE_AREA = get_int("BASE_AREA", 229);
 
-    // 相机参数配置：
-    cfg_values.camera_fx = std::stof(config["camera_fx"]);
-    cfg_values.camera_fy = std::stof(config["camera_fy"]);
-    cfg_values.camera_cx = std::stof(config["camera_cx"]);
-    cfg_values.camera_cy = std::stof(config["camera_cy"]);
-    cfg_values.camera_H = std::stof(config["camera_H"]);
-    cfg_values.camera_pitch = std::stof(config["camera_pitch"]);
-    cfg_values.camera_D_0 = std::stof(config["camera_D_0"]);
-    cfg_values.camera_D_1 = std::stof(config["camera_D_1"]);
-    cfg_values.camera_D_2 = std::stof(config["camera_D_2"]);
-    cfg_values.camera_D_3 = std::stof(config["camera_D_3"]);
-    cfg_values.camera_D_4 = std::stof(config["camera_D_4"]);
-    cfg_values.camera_D_5 = std::stof(config["camera_D_5"]);
-    cfg_values.camera_D_6 = std::stof(config["camera_D_6"]);
-    cfg_values.camera_D_7 = std::stof(config["camera_D_7"]);
+    cfg_values.camera_z_axle_top_resize_rate = get_float("camera_z_axle_top_resize_rate", 1.0f);
+    cfg_values.camera_z_axle_polyfit_w0 = get_float("camera_z_axle_polyfit_w0", 0.2220f);
+    cfg_values.camera_z_axle_polyfit_w1 = get_float("camera_z_axle_polyfit_w1", 0.8531f);
+    cfg_values.camera_z_axle_polyfit_w2 = get_float("camera_z_axle_polyfit_w2", 0.1568f);
 
-    cfg_values.debug_score_threshold = std::stof(config["debug_score_threshold"]);
-    cfg_values.save_debug_images_path = config["save_debug_images_path"];
-    cfg_values.save_images_path_spatial_location_val = config["save_images_path_spatial_location_val"];
-    cfg_values.is_save_debug_images = (config["is_save_debug_images"] == "true");
-    cfg_values.fps_limit = std::stoi(config["fps_limit"]);
+    cfg_values.camera_fx = get_float("camera_fx", 411.381960f);
+    cfg_values.camera_fy = get_float("camera_fy", 411.535817f);
+    cfg_values.camera_cx = get_float("camera_cx", 637.411269f);
+    cfg_values.camera_cy = get_float("camera_cy", 351.293005f);
+    cfg_values.camera_H = get_float("camera_H", 0.209539f);
+    cfg_values.camera_pitch = get_float("camera_pitch", -0.0318038f);
+    cfg_values.camera_D_0 = get_float("camera_D_0", 1.171783f);
+    cfg_values.camera_D_1 = get_float("camera_D_1", 0.226351f);
+    cfg_values.camera_D_2 = get_float("camera_D_2", 0.000015f);
+    cfg_values.camera_D_3 = get_float("camera_D_3", 0.000199f);
+    cfg_values.camera_D_4 = get_float("camera_D_4", 0.003289f);
+    cfg_values.camera_D_5 = get_float("camera_D_5", 1.455798f);
+    cfg_values.camera_D_6 = get_float("camera_D_6", 0.474246f);
+    cfg_values.camera_D_7 = get_float("camera_D_7", 0.024653f);
+
+    cfg_values.debug_score_threshold = get_float("debug_score_threshold", 0.3f);
+    cfg_values.save_debug_images_path = get_str("save_debug_images_path");
+    cfg_values.save_images_path_spatial_location_val = get_str("save_images_path_spatial_location_val");
+    cfg_values.is_save_debug_images = get_bool("is_save_debug_images", false);
+    cfg_values.fps_limit = get_int("fps_limit", 3);
+    cfg_values.wire_inspection_enable_ctrl_by_cfg =
+        get_bool("wire_inspection_enable_ctrl_by_cfg", false);
+    cfg_values.wire_inspection_enable = get_bool("wire_inspection_enable", true);
 
     return cfg_values;
 }

@@ -72,6 +72,12 @@ public:
     // 更改图像保存路径
     void setDebugImageSavePath(const std::string &path);
 
+    // 运行时开关：是否存图
+    void setSaveDebugImages(bool enable);
+
+    // 运行时更新存图帧率上限
+    void setFpsLimit(int fps_limit);
+
     // 计算基于空间位置的图像保存的计数
     void updateSavedPoseImageCount(TargetStatus status);
     int getSavedPoseImageCount(TargetStatus status);
