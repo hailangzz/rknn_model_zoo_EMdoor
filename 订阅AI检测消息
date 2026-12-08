@@ -1,0 +1,29 @@
+# 进 Release 工程的 catkin 工作空间
+cd /home/chenkejing/RKNNProjects/rknn_model_zoo_EMdoor/catkin_ws/Project_Release_Folder/GlassobstacleSegmentProject
+
+# 若还没编过 msgs
+catkin_make -DCATKIN_WHITELIST_PACKAGES="base_detect_msgs"
+# 或整编：catkin_make
+
+# 每个新终端都要 source
+source devel/setup.bash
+
+# 再测
+rostopic hz /camera_detect/object_camera_coordinates_results
+rostopic echo /camera_detect/object_camera_coordinates_results
+
+
+
+## 显示rostopics 消息具体信息
+# 进 Release 工程的 catkin 工作空间
+cd /home/chenkejing/RKNNProjects/rknn_model_zoo_EMdoor/catkin_ws/Project_Release_Folder/GlassobstacleSegmentProject
+
+# 若还没编过 msgs
+catkin_make -DCATKIN_WHITELIST_PACKAGES="base_detect_msgs"
+# 或整编：catkin_make
+
+# 每个新终端都要 source
+source devel/setup.bash
+
+
+rostopic echo /camera_detect/object_camera_coordinates_results -n 1

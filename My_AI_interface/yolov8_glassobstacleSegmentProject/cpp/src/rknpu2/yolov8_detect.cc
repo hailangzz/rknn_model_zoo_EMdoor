@@ -125,6 +125,12 @@ ConfigInfo readConfig(const std::string &filename)
         (get_str("bottom_line_fit_straight", "true") == "true");
     cfg_values.bottom_line_fit_sample_num = get_int("bottom_line_fit_sample_num", 8);
     cfg_values.bottom_line_overlap_tol_px = get_int("bottom_line_overlap_tol_px", 10);
+    cfg_values.bottom_line_temporal_max_jump_px =
+        get_int("bottom_line_temporal_max_jump_px", 40);
+    cfg_values.bottom_line_temporal_hold_on_flyer =
+        (get_str("bottom_line_temporal_hold_on_flyer", "true") == "true");
+    cfg_values.bottom_line_temporal_reset_miss =
+        get_int("bottom_line_temporal_reset_miss", 8);
     cfg_values.floating_bottom_gap_ratio = get_float("floating_bottom_gap_ratio", 0.10f);
     // 悬空底边离地高度；需低于相机高度，否则退回地面求交
     cfg_values.glass_floating_assume_height_m = get_float("glass_floating_assume_height_m", 0.05f);

@@ -17,7 +17,7 @@ max_frame_threshold=3
 //BASE的类别ID，于建图配合，设定BASE目标的重要程度
 // 229：感知调试id（调试使用，不影响设备运动控制）
 // 60:地毯检测、201：线材检测、221：液体检测、231:玻璃检测
-BASE_AREA=229
+BASE_AREA=231
 
 //相机坐标系：远端Z轴比例缩放
 camera_z_axle_top_resize_rate=1.0
@@ -59,6 +59,12 @@ bottom_line_median_k=5
 bottom_line_fit_straight=true
 bottom_line_fit_sample_num=8
 bottom_line_overlap_tol_px=10
+//下边缘飞帧抑制：相对上一帧有效线中位y跳变超过该像素 → 视为飞帧
+bottom_line_temporal_max_jump_px=40
+//飞帧时 true=沿用上一帧有效线；false=丢弃本帧该目标
+bottom_line_temporal_hold_on_flyer=true
+//连续无有效输出超过该帧数清空历史
+bottom_line_temporal_reset_miss=3
 //框底离图像底空隙比例超过该值 → 判定悬空（未接地）
 floating_bottom_gap_ratio=0.10
 //悬空时假设底边离地高度（米），须小于相机高度(~0.21)，否则自动退回地面

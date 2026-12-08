@@ -92,6 +92,12 @@ struct ConfigInfo
     int bottom_line_fit_sample_num;
     // 拟合线与 mask 下沿重合容忍（像素）；只保留最长重合段
     int bottom_line_overlap_tol_px;
+    // 下边缘时序稳定：相对上一帧有效线的中位 y 跳变阈值（像素）
+    int bottom_line_temporal_max_jump_px;
+    // 飞帧时 true=沿用上一帧有效线；false=丢弃本帧该目标
+    bool bottom_line_temporal_hold_on_flyer;
+    // 连续无有效输出超过该帧数后清空历史（避免拖影）
+    int bottom_line_temporal_reset_miss;
     // (img_h - box.bottom)/img_h 超过该比例，视为底边未接地（悬空窗）
     float floating_bottom_gap_ratio;
     // 悬空时假设玻璃底边离地高度（米），用于射线与水平面求交

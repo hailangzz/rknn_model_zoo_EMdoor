@@ -123,6 +123,17 @@ bool extractBBoxBottomLine(
     int sample_num,
     std::vector<cv::Point> &bottom_line_px);
 
+// 下边缘时序稳定：相对上一帧有效线跳变过大视为飞帧
+// 返回 true=接受（可能已替换为上一帧线）；false=应丢弃本帧该目标
+bool stabilizeGlassBottomLineTemporal(
+    std::vector<cv::Point> &bottom_line_px,
+    const image_rect_t &box,
+    const std::vector<cv::Point> *prev_line,
+    const image_rect_t *prev_box,
+    int max_median_jump_px,
+    bool hold_on_flyer,
+    float *out_jump_px = nullptr);
+
 // 根据目标框底部相对图像底部的空隙，判断是否接地
 bool isGlassBottomGroundContact(const image_rect_t &box, int image_height, float floating_gap_ratio);
 

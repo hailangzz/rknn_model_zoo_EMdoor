@@ -84,6 +84,9 @@ bool base_reload_runtime_config()
     g_ctx.config.bottom_line_fit_straight = new_cfg.bottom_line_fit_straight;
     g_ctx.config.bottom_line_fit_sample_num = new_cfg.bottom_line_fit_sample_num;
     g_ctx.config.bottom_line_overlap_tol_px = new_cfg.bottom_line_overlap_tol_px;
+    g_ctx.config.bottom_line_temporal_max_jump_px = new_cfg.bottom_line_temporal_max_jump_px;
+    g_ctx.config.bottom_line_temporal_hold_on_flyer = new_cfg.bottom_line_temporal_hold_on_flyer;
+    g_ctx.config.bottom_line_temporal_reset_miss = new_cfg.bottom_line_temporal_reset_miss;
     g_ctx.config.floating_bottom_gap_ratio = new_cfg.floating_bottom_gap_ratio;
     g_ctx.config.glass_floating_assume_height_m = new_cfg.glass_floating_assume_height_m;
     g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
@@ -339,8 +342,25 @@ bool real_detect_infer(
             continue;
         }
 
+        // 时序稳定：相对上一帧有效线下边缘跳变过大 → 飞帧抑制
+        float jump_px = 0.f;
+        const bool temporal_ok = stabilizeGlassBottomLineTemporal(
+            bottom_line,
+            det->box,
+            g_ctx.bottom_line_track.valid ? &g_ctx.bottom_line_track.line : nullptr,
+            g_ctx.bottom_line_track.valid ? &g_ctx.bottom_line_track.box : nullptr,
+            g_ctx.config.bottom_line_temporal_max_jump_px,
+            g_ctx.config.bottom_line_temporal_hold_on_flyer,
+            &jump_px);
+        if (!temporal_ok)
+        {
+            printf("[filter] reject: bottom-line temporal flyer jump=%.1fpx prop=%.3f\n",
+                   jump_px, det->prop);
+            continue;
+        }
+
         std::vector<std::vector<cv::Point>> contours_keep;
-        contours_keep.push_back(std::move(bottom_line));
+        contours_keep.push_back(bottom_line);
         one.object_contours_mark_point = contours_keep;
 
         memset(&det->camera_coordinates, 0, sizeof(det->camera_coordinates));
@@ -363,14 +383,21 @@ bool real_detect_infer(
         ObjectSize3D size{};
         const float width =
             calcObjectSizeByAverage(one, size) ? size.width : -1.0f;
-        printf("[glass] bottom-line cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f\n",
+        printf("[glass] bottom-line cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f jump=%.1fpx\n",
                one.object_contours_mark_point.empty()
                    ? 0
                    : one.object_contours_mark_point[0].size(),
                one.add_edge_point_single_pixel_camera_coordinates.size(),
                width,
                nearest_check,
-               one.prop);
+               one.prop,
+               jump_px);
+
+        // 仅在几何过滤通过后更新时序轨迹
+        g_ctx.bottom_line_track.valid = true;
+        g_ctx.bottom_line_track.box = det->box;
+        g_ctx.bottom_line_track.line = bottom_line;
+        g_ctx.bottom_line_track.miss_frames = 0;
 
         results.push_back(std::move(one));
 
@@ -378,6 +405,19 @@ bool real_detect_infer(
         {
             debug_all_contours.push_back(contour);
             debug_all_cls_ids.push_back(det->cls_id);
+        }
+    }
+
+    // 本帧无有效玻璃输出：累计 miss，超时清空历史避免拖影
+    if (results.empty() && g_ctx.bottom_line_track.valid)
+    {
+        g_ctx.bottom_line_track.miss_frames++;
+        if (g_ctx.bottom_line_track.miss_frames >=
+            std::max(1, g_ctx.config.bottom_line_temporal_reset_miss))
+        {
+            printf("[glass] bottom-line track reset after miss=%d\n",
+                   g_ctx.bottom_line_track.miss_frames);
+            g_ctx.bottom_line_track = BottomLineTemporalState{};
         }
     }
 

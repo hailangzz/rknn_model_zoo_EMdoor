@@ -1800,6 +1800,72 @@ bool extractBBoxBottomLine(
     return bottom_line_px.size() >= 2;
 }
 
+static int medianYOfLine(const std::vector<cv::Point> &line)
+{
+    if (line.empty())
+        return 0;
+    std::vector<int> ys;
+    ys.reserve(line.size());
+    for (const auto &p : line)
+        ys.push_back(p.y);
+    const size_t mid = ys.size() / 2;
+    std::nth_element(ys.begin(), ys.begin() + static_cast<long>(mid), ys.end());
+    return ys[mid];
+}
+
+bool stabilizeGlassBottomLineTemporal(
+    std::vector<cv::Point> &bottom_line_px,
+    const image_rect_t &box,
+    const std::vector<cv::Point> *prev_line,
+    const image_rect_t *prev_box,
+    int max_median_jump_px,
+    bool hold_on_flyer,
+    float *out_jump_px)
+{
+    if (out_jump_px)
+        *out_jump_px = 0.f;
+    if (bottom_line_px.size() < 2)
+        return false;
+    if (!prev_line || prev_line->size() < 2)
+        return true; // 无历史，直接接受
+
+    // 框中心差过大：更像换了目标，不按飞帧处理，允许切换
+    if (prev_box)
+    {
+        const float cx0 = 0.5f * (prev_box->left + prev_box->right);
+        const float cx1 = 0.5f * (box.left + box.right);
+        const float bw = std::max(1.0f, static_cast<float>(box.right - box.left));
+        if (std::fabs(cx1 - cx0) > 0.6f * bw)
+            return true;
+    }
+
+    const int y_cur = medianYOfLine(bottom_line_px);
+    const int y_prev = medianYOfLine(*prev_line);
+    const float jump = static_cast<float>(std::abs(y_cur - y_prev));
+    if (out_jump_px)
+        *out_jump_px = jump;
+
+    const int jump_th = std::max(1, max_median_jump_px);
+    if (jump <= static_cast<float>(jump_th))
+        return true;
+
+    // 飞帧：端点 y 也一起核对，避免误杀缓慢漂移（中位跳但端点稳则放宽）
+    const int dy_l = std::abs(bottom_line_px.front().y - prev_line->front().y);
+    const int dy_r = std::abs(bottom_line_px.back().y - prev_line->back().y);
+    if (dy_l <= jump_th && dy_r <= jump_th && jump < 1.5f * jump_th)
+        return true;
+
+    printf("[glass] bottom-line flyer: median_jump=%.1fpx th=%d (cur_y=%d prev_y=%d) hold=%d\n",
+           jump, jump_th, y_cur, y_prev, hold_on_flyer ? 1 : 0);
+
+    if (hold_on_flyer)
+    {
+        bottom_line_px = *prev_line;
+        return true;
+    }
+    return false;
+}
+
 bool extractGlassBottomContactLine(
     const std::vector<std::vector<cv::Point>> &contours,
     int sample_step_px,
