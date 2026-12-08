@@ -17,6 +17,7 @@ bool base_model_init(const char *config_path)
         return true;
     }
     std::string config_file_path(config_path);
+    g_ctx.config_path = config_file_path;
     g_ctx.config = readConfig(config_file_path);
     init_post_process();
 
@@ -39,8 +40,79 @@ bool base_model_init(const char *config_path)
     g_ctx.g_pose_sampler = new visual_localization::PoseSampler();
     g_ctx.initialized = true;
 
-    printf("carpet_model_init success");
+    printf("carpet_model_init success, ctrl_by_cfg=%d carpet_enable=%d is_save_debug_images=%d\n",
+           g_ctx.config.carpet_inspection_enable_ctrl_by_cfg ? 1 : 0,
+           g_ctx.config.carpet_inspection_enable ? 1 : 0,
+           g_ctx.config.is_save_debug_images ? 1 : 0);
     return true;
+}
+
+bool base_reload_runtime_config()
+{
+    if (!g_ctx.initialized)
+    {
+        printf("[cfg] reload skipped: model not initialized\n");
+        return false;
+    }
+    if (g_ctx.config_path.empty())
+    {
+        printf("[cfg] reload skipped: empty config path\n");
+        return false;
+    }
+
+    ConfigInfo new_cfg = readConfig(g_ctx.config_path);
+
+    // 仅热更新运行期参数（不重载模型 / 相机对象）
+    g_ctx.config.score_threshold = new_cfg.score_threshold;
+    g_ctx.config.debug_score_threshold = new_cfg.debug_score_threshold;
+    g_ctx.config.max_frame_threshold = new_cfg.max_frame_threshold;
+    g_ctx.config.BASE_AREA = new_cfg.BASE_AREA;
+    g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
+    g_ctx.config.save_images_path_spatial_location_val = new_cfg.save_images_path_spatial_location_val;
+    g_ctx.config.is_save_debug_images = new_cfg.is_save_debug_images;
+    g_ctx.config.fps_limit = new_cfg.fps_limit;
+    g_ctx.config.carpet_inspection_enable_ctrl_by_cfg =
+        new_cfg.carpet_inspection_enable_ctrl_by_cfg;
+    g_ctx.config.carpet_inspection_enable = new_cfg.carpet_inspection_enable;
+    g_ctx.config.task_name = new_cfg.task_name;
+
+    if (g_ctx.debuger)
+    {
+        g_ctx.debuger->setSaveDebugImages(new_cfg.is_save_debug_images);
+        g_ctx.debuger->setFpsLimit(new_cfg.fps_limit);
+        // 磁盘不足时仍会强制关闭存图
+        if (new_cfg.is_save_debug_images)
+        {
+            g_ctx.debuger->checkRootDiskSpace();
+        }
+    }
+
+    printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d carpet_enable=%d score=%.3f fps=%d BASE_AREA=%d\n",
+           g_ctx.config.is_save_debug_images ? 1 : 0,
+           g_ctx.config.carpet_inspection_enable_ctrl_by_cfg ? 1 : 0,
+           g_ctx.config.carpet_inspection_enable ? 1 : 0,
+           g_ctx.config.score_threshold,
+           g_ctx.config.fps_limit,
+           g_ctx.config.BASE_AREA);
+    return true;
+}
+
+bool base_get_carpet_inspection_enable_ctrl_by_cfg()
+{
+    if (!g_ctx.initialized)
+    {
+        return false;
+    }
+    return g_ctx.config.carpet_inspection_enable_ctrl_by_cfg;
+}
+
+bool base_get_carpet_inspection_enable()
+{
+    if (!g_ctx.initialized)
+    {
+        return false;
+    }
+    return g_ctx.config.carpet_inspection_enable;
 }
 
 // ============================================================

@@ -358,6 +358,33 @@ void Debug::setDebugImageSavePath(const std::string &path)
     }
 }
 
+void Debug::setSaveDebugImages(bool enable)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    is_save_debug_image_ = enable;
+    std::cout
+        << "[Debug] is_save_debug_images => "
+        << (enable ? "true" : "false")
+        << std::endl;
+}
+
+void Debug::setFpsLimit(int fps_limit)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (fps_limit <= 0)
+    {
+        fps_limit = 1;
+    }
+    fps_limit_ = fps_limit;
+    save_interval_ms_ = 1000 / fps_limit_;
+    std::cout
+        << "[Debug] fps_limit => "
+        << fps_limit_
+        << ", interval_ms="
+        << save_interval_ms_
+        << std::endl;
+}
+
 void Debug::updateSavedPoseImageCount(TargetStatus status)
 {
     std::lock_guard<std::mutex> lock(mutex_);
