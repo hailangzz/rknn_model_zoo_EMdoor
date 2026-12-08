@@ -2,12 +2,21 @@
 
 批量读取板端指定目录图片，推理并绘制 **检测框 + mark**。
 
-**mark 解码对齐** `examples/yolov8_seg_glassobstacle`（官方正确接码）：
+**流水线**：
 
-- `PROTO 160×160`
-- `matmul → resize → crop_mask → all_mask_in_one → seg_reverse`
-- 每个目标框内连通域过滤：只保留主 mark（最大块，及 ≥35% 主体面积的次大块），去掉其余小误检
-- 像素级半透明叠加合并 mask，再画框（与 example `main.cc` 一致）
+1. mark 解码对齐 `examples/yolov8_seg_glassobstacle`（`PROTO 160` + 合并 mask）
+2. 每个目标框内连通域过滤：只保留主 mark，去掉小误检块
+3. **col-maxy 下边缘提取**（最优方案）：ROI 开闭运算 → 最大连通域 → 按列 max-y → 中值滤波 → 可选 Huber 直线拟合；质量差回退框底边
+4. 可视化输出：**下边缘线（青色）+ 检测框**，不再画整块 mark
+
+可调参数（`cfg.txt`）：
+
+```text
+bottom_line_sample_step_px=2
+bottom_line_median_k=5
+bottom_line_fit_straight=true
+bottom_line_fit_sample_num=8
+```
 
 ## 配置 `config/cfg.txt`
 

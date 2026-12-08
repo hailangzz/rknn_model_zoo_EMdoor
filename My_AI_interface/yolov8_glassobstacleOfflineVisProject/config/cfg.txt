@@ -57,4 +57,4 @@ glassobstacle_inspection_enable=true
 input_images_dir=/home/robot/share/AI_Program/glassobstacleOfflineVis/images_in
 // 标注结果保存目录
 output_images_dir=/home/robot/share/AI_Program/glassobstacleOfflineVis/images_out
-// mark 解码对齐 examples/yolov8_seg_glassobstacle；框内只保留主mark，过滤小误检块
+// mark 解码对齐 examples；框内过滤小误检后，用 col-maxy 输出下边缘线（不再画整块 mark）
