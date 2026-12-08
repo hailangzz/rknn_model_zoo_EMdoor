@@ -2524,18 +2524,34 @@ void fillCameraDetectResult(
         return;
     }
 
-    one.add_edge_point_single_pixel_camera_coordinates.resize(edge_num);
+    const float z_max = (config.max_edge_point_distance_m > 0.0f)
+                            ? config.max_edge_point_distance_m
+                            : config.max_detect_distance_m;
+    const float z_min = config.min_detect_distance_m;
 
+    one.add_edge_point_single_pixel_camera_coordinates.reserve(edge_num);
+    int kept = 0;
     for (int i = 0; i < edge_num; ++i)
     {
         const single_pixel_camera_coordinates &src = edge_src[i];
+        CameraCoordinate pt;
+        pt.X = src.X;
+        pt.Y = src.Y;
+        pt.Z = estimateDistance(src.Z, config);
 
-        one.add_edge_point_single_pixel_camera_coordinates[i].X = src.X;
-        one.add_edge_point_single_pixel_camera_coordinates[i].Y = src.Y;
-        one.add_edge_point_single_pixel_camera_coordinates[i].Z =
-            estimateDistance(src.Z, config);
+        if (!std::isfinite(pt.X) || !std::isfinite(pt.Z))
+            continue;
+        if (!isValidDepth(pt.Z))
+            continue;
+        // 地面假设远距误差大：超出逐点深度窗的下边缘点直接丢掉
+        if (pt.Z < z_min || pt.Z > z_max)
+            continue;
+
+        one.add_edge_point_single_pixel_camera_coordinates.push_back(pt);
+        ++kept;
     }
-    printf("edge_num = %d\n", edge_num);
+    printf("edge_num = %d kept=%d (z in [%.2f, %.2f])\n",
+           edge_num, kept, z_min, z_max);
 }
 
 /*

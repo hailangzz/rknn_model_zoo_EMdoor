@@ -73,6 +73,8 @@ struct ConfigInfo
     float max_detect_distance_m;
     // 最近像素深度过近（无效地面交点/异常）也丢弃
     float min_detect_distance_m;
+    // 下边缘单点前向深度 Z 上限：超过则剔除该点（地面假设远距误差大）
+    float max_edge_point_distance_m;
     // 有效边缘三维点最少数量
     int min_edge_points;
     // 目标地面投影宽度合法性范围

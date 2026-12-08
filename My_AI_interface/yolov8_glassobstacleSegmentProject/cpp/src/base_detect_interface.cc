@@ -75,6 +75,7 @@ bool base_reload_runtime_config()
     g_ctx.config.BASE_AREA = new_cfg.BASE_AREA;
     g_ctx.config.max_detect_distance_m = new_cfg.max_detect_distance_m;
     g_ctx.config.min_detect_distance_m = new_cfg.min_detect_distance_m;
+    g_ctx.config.max_edge_point_distance_m = new_cfg.max_edge_point_distance_m;
     g_ctx.config.min_edge_points = new_cfg.min_edge_points;
     g_ctx.config.min_object_width_m = new_cfg.min_object_width_m;
     g_ctx.config.max_object_width_m = new_cfg.max_object_width_m;
@@ -104,12 +105,13 @@ bool base_reload_runtime_config()
         g_ctx.debuger->setFpsLimit(new_cfg.fps_limit);
     }
 
-    printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d glass_enable=%d score=%.3f max_dist=%.2f fps=%d\n",
+    printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d glass_enable=%d score=%.3f max_dist=%.2f edge_z_max=%.2f fps=%d\n",
            g_ctx.config.is_save_debug_images ? 1 : 0,
            g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg ? 1 : 0,
            g_ctx.config.glassobstacle_inspection_enable ? 1 : 0,
            g_ctx.config.score_threshold,
            g_ctx.config.max_detect_distance_m,
+           g_ctx.config.max_edge_point_distance_m,
            g_ctx.config.fps_limit);
     return true;
 }

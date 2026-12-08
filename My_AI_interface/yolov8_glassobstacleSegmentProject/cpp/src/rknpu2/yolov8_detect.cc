@@ -114,6 +114,8 @@ ConfigInfo readConfig(const std::string &filename)
     // 扫地机近场感知：默认 4m；可按场景改为 7.0
     cfg_values.max_detect_distance_m = get_float("max_detect_distance_m", 4.0f);
     cfg_values.min_detect_distance_m = get_float("min_detect_distance_m", 0.15f);
+    cfg_values.max_edge_point_distance_m =
+        get_float("max_edge_point_distance_m", 1.0f);
     cfg_values.min_edge_points = get_int("min_edge_points", 6);
     cfg_values.min_object_width_m = get_float("min_object_width_m", 0.3f);
     cfg_values.max_object_width_m = get_float("max_object_width_m", 6.0f);
