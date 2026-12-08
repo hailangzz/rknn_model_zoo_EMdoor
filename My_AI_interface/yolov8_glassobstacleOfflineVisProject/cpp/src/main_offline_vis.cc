@@ -2,6 +2,7 @@
  * 玻璃障碍物离线可视化
  * - 批量读取板端指定目录图片
  * - 推理 / mark 解码对齐 examples/yolov8_seg_glassobstacle
+ * - 每个目标框内只保留主 mark，过滤其余小误检块
  * - 按 example 方式叠加 mark + 画目标框，保存结果
  */
 
@@ -177,6 +178,88 @@ std::unordered_map<std::string, std::string> loadKvConfig(const std::string &fil
     return config;
 }
 
+// 每个目标框内：只保留最大主 mark（及面积接近主体的大块），去掉其余小飞点误检
+void filterSmallMarkBlobsInBoxes(
+    uint8_t *seg_mask,
+    int width,
+    int height,
+    const object_detect_result_list &od_results,
+    int min_area = 50,
+    float keep_ratio = 0.35f)
+{
+    if (!seg_mask || width <= 1 || height <= 1 || od_results.count <= 0)
+        return;
+
+    cv::Mat full(height, width, CV_8UC1, seg_mask);
+
+    for (int i = 0; i < od_results.count; ++i)
+    {
+        const image_rect_t &box = od_results.results[i].box;
+        const int x1 = std::max(0, box.left);
+        const int y1 = std::max(0, box.top);
+        const int x2 = std::min(width, box.right);
+        const int y2 = std::min(height, box.bottom);
+        if (x2 - x1 <= 1 || y2 - y1 <= 1)
+            continue;
+
+        const cv::Rect roi(x1, y1, x2 - x1, y2 - y1);
+        cv::Mat roi_mask = full(roi).clone();
+
+        cv::Mat bin;
+        cv::threshold(roi_mask, bin, 0, 255, cv::THRESH_BINARY);
+
+        cv::Mat labels, stats, centroids;
+        const int n_labels =
+            cv::connectedComponentsWithStats(bin, labels, stats, centroids, 8, CV_32S);
+        if (n_labels <= 1)
+        {
+            full(roi).setTo(0);
+            printf("[offline] box%d: empty mark in box, cleared\n", i);
+            continue;
+        }
+
+        int best_label = 1;
+        int best_area = stats.at<int>(1, cv::CC_STAT_AREA);
+        for (int lb = 2; lb < n_labels; ++lb)
+        {
+            const int a = stats.at<int>(lb, cv::CC_STAT_AREA);
+            if (a > best_area)
+            {
+                best_area = a;
+                best_label = lb;
+            }
+        }
+
+        if (best_area < std::max(1, min_area))
+        {
+            full(roi).setTo(0);
+            printf("[offline] box%d: main mark too small area=%d, cleared\n", i, best_area);
+            continue;
+        }
+
+        cv::Mat keep_bin = cv::Mat::zeros(bin.size(), CV_8UC1);
+        int kept = 0;
+        for (int lb = 1; lb < n_labels; ++lb)
+        {
+            const int a = stats.at<int>(lb, cv::CC_STAT_AREA);
+            const bool is_main = (lb == best_label);
+            const bool is_large_secondary =
+                (a >= static_cast<int>(keep_ratio * static_cast<float>(best_area)));
+            if (!is_main && !is_large_secondary)
+                continue;
+            keep_bin.setTo(255, labels == lb);
+            ++kept;
+        }
+
+        cv::Mat cleaned = cv::Mat::zeros(roi_mask.size(), CV_8UC1);
+        roi_mask.copyTo(cleaned, keep_bin);
+        cleaned.copyTo(full(roi));
+
+        printf("[offline] box%d: cc=%d kept=%d main_area=%d (drop small blobs in box)\n",
+               i, n_labels - 1, kept, best_area);
+    }
+}
+
 // 对齐 example main.cc：像素级叠加合并 mask，再画检测框
 void drawMaskAndBoxes(image_buffer_t &src_image, object_detect_result_list &od_results)
 {
@@ -190,6 +273,10 @@ void drawMaskAndBoxes(image_buffer_t &src_image, object_detect_result_list &od_r
     if (od_results.count >= 1 && od_results.results_seg[0].seg_mask)
     {
         uint8_t *seg_mask = od_results.results_seg[0].seg_mask;
+
+        // 框内主 mark 保留，其余小误检块清掉
+        filterSmallMarkBlobsInBoxes(seg_mask, width, height, od_results);
+
         const float alpha = 0.5f;
         for (int j = 0; j < height; j++)
         {

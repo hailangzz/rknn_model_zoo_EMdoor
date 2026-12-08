@@ -6,6 +6,7 @@
 
 - `PROTO 160×160`
 - `matmul → resize → crop_mask → all_mask_in_one → seg_reverse`
+- 每个目标框内连通域过滤：只保留主 mark（最大块，及 ≥35% 主体面积的次大块），去掉其余小误检
 - 像素级半透明叠加合并 mask，再画框（与 example `main.cc` 一致）
 
 ## 配置 `config/cfg.txt`
