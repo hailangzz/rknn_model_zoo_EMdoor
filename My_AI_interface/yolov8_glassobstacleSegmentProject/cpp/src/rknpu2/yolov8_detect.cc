@@ -133,6 +133,10 @@ ConfigInfo readConfig(const std::string &filename)
     cfg_values.save_images_path_spatial_location_val = get_str("save_images_path_spatial_location_val");
     cfg_values.is_save_debug_images = (get_str("is_save_debug_images", "true") == "true");
     cfg_values.fps_limit = get_int("fps_limit", 3);
+    cfg_values.glassobstacle_inspection_enable_ctrl_by_cfg =
+        (get_str("glassobstacle_inspection_enable_ctrl_by_cfg", "false") == "true");
+    cfg_values.glassobstacle_inspection_enable =
+        (get_str("glassobstacle_inspection_enable", "true") == "true");
 
     return cfg_values;
 }

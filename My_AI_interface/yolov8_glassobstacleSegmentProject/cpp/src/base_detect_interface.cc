@@ -17,6 +17,7 @@ bool base_model_init(const char *config_path)
         return true;
     }
     std::string config_file_path(config_path);
+    g_ctx.config_path = config_file_path;
     g_ctx.config = readConfig(config_file_path);
     init_post_process();
 
@@ -37,7 +38,10 @@ bool base_model_init(const char *config_path)
     g_ctx.g_pose_sampler = new visual_localization::PoseSampler();
     g_ctx.initialized = true;
 
-    printf("glassobstacle_model_init success, max_detect_distance_m=%.2f, sizeof(ObjectCameraDetectResult)=%zu\n",
+    printf("glassobstacle_model_init success, ctrl_by_cfg=%d glass_enable=%d save_images=%d max_dist=%.2f sizeof(Result)=%zu\n",
+           g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg ? 1 : 0,
+           g_ctx.config.glassobstacle_inspection_enable ? 1 : 0,
+           g_ctx.config.is_save_debug_images ? 1 : 0,
            g_ctx.config.max_detect_distance_m,
            sizeof(ObjectCameraDetectResult));
     return true;
@@ -46,6 +50,81 @@ bool base_model_init(const char *config_path)
 size_t base_detect_result_sizeof()
 {
     return sizeof(ObjectCameraDetectResult);
+}
+
+bool base_reload_runtime_config()
+{
+    if (!g_ctx.initialized)
+    {
+        printf("[cfg] reload skipped: model not initialized\n");
+        return false;
+    }
+    if (g_ctx.config_path.empty())
+    {
+        printf("[cfg] reload skipped: empty config path\n");
+        return false;
+    }
+
+    ConfigInfo new_cfg = readConfig(g_ctx.config_path);
+
+    // 仅热更新运行期参数（不重载模型 / 相机对象）
+    g_ctx.config.score_threshold = new_cfg.score_threshold;
+    g_ctx.config.debug_score_threshold = new_cfg.debug_score_threshold;
+    g_ctx.config.max_frame_threshold = new_cfg.max_frame_threshold;
+    g_ctx.config.BASE_AREA = new_cfg.BASE_AREA;
+    g_ctx.config.max_detect_distance_m = new_cfg.max_detect_distance_m;
+    g_ctx.config.min_detect_distance_m = new_cfg.min_detect_distance_m;
+    g_ctx.config.min_edge_points = new_cfg.min_edge_points;
+    g_ctx.config.min_object_width_m = new_cfg.min_object_width_m;
+    g_ctx.config.max_object_width_m = new_cfg.max_object_width_m;
+    g_ctx.config.min_object_height_m = new_cfg.min_object_height_m;
+    g_ctx.config.bottom_line_sample_step_px = new_cfg.bottom_line_sample_step_px;
+    g_ctx.config.bottom_line_median_k = new_cfg.bottom_line_median_k;
+    g_ctx.config.bottom_line_fit_straight = new_cfg.bottom_line_fit_straight;
+    g_ctx.config.bottom_line_fit_sample_num = new_cfg.bottom_line_fit_sample_num;
+    g_ctx.config.floating_bottom_gap_ratio = new_cfg.floating_bottom_gap_ratio;
+    g_ctx.config.glass_floating_assume_height_m = new_cfg.glass_floating_assume_height_m;
+    g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
+    g_ctx.config.save_images_path_spatial_location_val = new_cfg.save_images_path_spatial_location_val;
+    g_ctx.config.is_save_debug_images = new_cfg.is_save_debug_images;
+    g_ctx.config.fps_limit = new_cfg.fps_limit;
+    g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg =
+        new_cfg.glassobstacle_inspection_enable_ctrl_by_cfg;
+    g_ctx.config.glassobstacle_inspection_enable = new_cfg.glassobstacle_inspection_enable;
+    g_ctx.config.task_name = new_cfg.task_name;
+
+    if (g_ctx.debuger)
+    {
+        g_ctx.debuger->setSaveDebugImages(new_cfg.is_save_debug_images);
+        g_ctx.debuger->setFpsLimit(new_cfg.fps_limit);
+    }
+
+    printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d glass_enable=%d score=%.3f max_dist=%.2f fps=%d\n",
+           g_ctx.config.is_save_debug_images ? 1 : 0,
+           g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg ? 1 : 0,
+           g_ctx.config.glassobstacle_inspection_enable ? 1 : 0,
+           g_ctx.config.score_threshold,
+           g_ctx.config.max_detect_distance_m,
+           g_ctx.config.fps_limit);
+    return true;
+}
+
+bool base_get_glassobstacle_inspection_enable_ctrl_by_cfg()
+{
+    if (!g_ctx.initialized)
+    {
+        return false;
+    }
+    return g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg;
+}
+
+bool base_get_glassobstacle_inspection_enable()
+{
+    if (!g_ctx.initialized)
+    {
+        return false;
+    }
+    return g_ctx.config.glassobstacle_inspection_enable;
 }
 
 // ============================================================

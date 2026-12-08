@@ -46,6 +46,18 @@ bool base_model_init(
 // 供 ROS 节点校验 ABI：必须与 sizeof(ObjectCameraDetectResult) 一致，否则会 segfault
 size_t base_detect_result_sizeof();
 
+/* ================= 运行时热加载 cfg（不重载模型） ================= */
+
+bool base_reload_runtime_config();
+
+/* 读取 cfg：是否由本配置控制玻璃巡检 rosparam */
+
+bool base_get_glassobstacle_inspection_enable_ctrl_by_cfg();
+
+/* 读取 cfg 中的玻璃巡检开关值（仅 ctrl_by_cfg=true 时供 ROS 写入 rosparam） */
+
+bool base_get_glassobstacle_inspection_enable();
+
 /* ================= 普通推理 ================= */
 
 bool real_detect_infer(

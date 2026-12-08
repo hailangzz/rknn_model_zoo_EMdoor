@@ -501,15 +501,45 @@ void BaseDetectNode::convertToMsg(
 /* ============ ROS 参数监控线程 ============ */
 void BaseDetectNode::rosparamMonitorLoop()
 {
-    ros::Rate rate(1.0); // 每秒读取一次
+    // 15s 热加载一次：留足手动改 cfg 的时间，也避免频繁 IO
+    constexpr double kCfgReloadIntervalSec = 15.0;
+    ros::Rate rate(1.0 / kCfgReloadIntervalSec);
+    bool last_logged_enable = !infer_enable_;
+
     while (ros::ok() && running_)
     {
-        bool param_val = false;
-        if (nh_.getParam(infer_enable_param_, param_val))
+        // 1) 定时重读 cfg.txt，刷新存图开关等运行时参数
+        if (!base_reload_runtime_config())
         {
-            infer_enable_ = param_val;
-            ROS_DEBUG("base_detect_enable = %d", infer_enable_);
+            ROS_WARN_THROTTLE(60.0, "base_reload_runtime_config failed");
         }
+
+        // 2) 巡检开关：可选由 cfg 写入，或只跟随系统 rosparam
+        const bool ctrl_by_cfg = base_get_glassobstacle_inspection_enable_ctrl_by_cfg();
+        if (ctrl_by_cfg)
+        {
+            const bool cfg_enable = base_get_glassobstacle_inspection_enable();
+            nh_.setParam(infer_enable_param_, cfg_enable);
+            infer_enable_ = cfg_enable;
+        }
+        else
+        {
+            bool param_val = false;
+            if (nh_.getParam(infer_enable_param_, param_val))
+            {
+                infer_enable_ = param_val;
+            }
+        }
+
+        if (infer_enable_ != last_logged_enable)
+        {
+            ROS_INFO("%s = %s (%s)",
+                     infer_enable_param_.c_str(),
+                     infer_enable_ ? "true" : "false",
+                     ctrl_by_cfg ? "from cfg.txt" : "from rosparam/system");
+            last_logged_enable = infer_enable_;
+        }
+
         rate.sleep();
     }
 }
