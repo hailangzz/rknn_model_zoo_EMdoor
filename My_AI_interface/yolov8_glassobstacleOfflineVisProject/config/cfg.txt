@@ -40,6 +40,8 @@ bottom_line_sample_step_px=2
 bottom_line_median_k=5
 bottom_line_fit_straight=true
 bottom_line_fit_sample_num=8
+// 直线拟合 vs mask下沿 重合容忍(px)；只保留最长重合段（兼截断飞出框/两侧翘起）
+bottom_line_overlap_tol_px=10
 floating_bottom_gap_ratio=0.10
 glass_floating_assume_height_m=0.05
 

@@ -6,8 +6,9 @@
 
 1. mark 解码对齐 `examples/yolov8_seg_glassobstacle`（`PROTO 160` + 合并 mask）
 2. 每个目标框内连通域过滤：只保留主 mark，去掉小误检块
-3. **col-maxy 下边缘提取**（最优方案）：ROI 开闭运算 → 最大连通域 → 按列 max-y → 中值滤波 → 可选 Huber 直线拟合；质量差回退框底边
-4. 可视化输出：**下边缘线（青色）+ 检测框**，不再画整块 mark
+3. **下边缘融合**：初版 Huber 直线拟合（平直）∩ mask 按列下沿（贴轮廓）→ 只保留最长重合段；点截断在目标框内
+4. 重合段过短时回退：拟合线截断到框内
+5. 可视化输出：**下边缘线（青色）+ 检测框**
 
 可调参数（`cfg.txt`）：
 
@@ -16,6 +17,7 @@ bottom_line_sample_step_px=2
 bottom_line_median_k=5
 bottom_line_fit_straight=true
 bottom_line_fit_sample_num=8
+bottom_line_overlap_tol_px=10   # 拟合线与 mask 下沿重合容忍，越小截得越狠
 ```
 
 ## 配置 `config/cfg.txt`

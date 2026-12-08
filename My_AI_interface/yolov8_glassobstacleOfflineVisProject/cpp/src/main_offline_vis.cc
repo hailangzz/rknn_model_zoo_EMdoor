@@ -244,6 +244,8 @@ struct BottomLineParams
     int median_k = 5;
     bool fit_straight = true;
     int fit_sample_num = 8;
+    // 直线拟合线 vs mask 按列下沿的重合容忍（像素）；只保留重合段并截断到框内
+    int overlap_tol_px = 10;
 };
 
 void medianFilter1D(std::vector<int> &vals, int k)
@@ -417,6 +419,30 @@ bool extractStableGlassBottomLineFromMask(
         return false;
     }
 
+    auto maskBottomAtX = [&](int x_img) -> int {
+        const int lx = x_img - left;
+        if (lx < 0 || lx >= roi_w)
+            return -1;
+        for (int y = roi_h - 1; y >= 0; --y)
+        {
+            if (clean.at<uint8_t>(y, lx) > 0)
+                return top + y;
+        }
+        return -1;
+    };
+
+    // ---------------------------------------------------------
+    // 融合方案：
+    //  A) 初版 Huber 直线拟合（平直、贴地）
+    //  B) 按列 mask 下沿（贴真实轮廓，但两侧易翘）
+    //  只保留 |y_fit - y_mask| 小的最长连续重合段，再截断到目标框内
+    //  输出用拟合 y，兼顾平直 + 不飞出框/不跟边角上扬
+    // ---------------------------------------------------------
+    const int overlap_tol = std::max(1, params.overlap_tol_px);
+
+    float fit_x0 = 0.f, fit_y0 = 0.f, fit_vx = 1.f, fit_vy = 0.f;
+    bool have_fit = false;
+
     if (params.fit_straight && raw_line.size() >= 3)
     {
         std::vector<cv::Point2f> pts;
@@ -426,38 +452,128 @@ bool extractStableGlassBottomLineFromMask(
 
         cv::Vec4f line;
         cv::fitLine(pts, line, cv::DIST_HUBER, 0, 0.01, 0.01);
-        const float vx = line[0];
-        const float vy = line[1];
-        const float x0 = line[2];
-        const float y0 = line[3];
-
-        if (std::fabs(vx) > 1e-6f)
+        if (std::fabs(line[0]) > 1e-6f)
         {
-            const float x0f = static_cast<float>(xs.front());
-            const float x1f = static_cast<float>(xs.back());
-            const int n = std::max(2, params.fit_sample_num);
-            bottom_line_px.reserve(static_cast<size_t>(n));
-            for (int i = 0; i < n; ++i)
-            {
-                const float t = static_cast<float>(i) / static_cast<float>(n - 1);
-                const float x = x0f + t * (x1f - x0f);
-                const float y = y0 + (x - x0) * (vy / vx);
-                int xi = static_cast<int>(std::round(x));
-                int yi = static_cast<int>(std::round(y));
-                xi = std::max(0, std::min(xi, width - 1));
-                yi = std::max(0, std::min(yi, height - 1));
-                bottom_line_px.emplace_back(xi, yi);
-            }
-            printf("[offline] bottom-line(col-maxy): raw=%zu fit=%zu y=[%d,%d] stick=%.2f hit=%.2f slope=%.3f\n",
-                   raw_line.size(), bottom_line_px.size(), y_min, y_max, stick_ratio, hit_ratio,
-                   vy / vx);
-            return bottom_line_px.size() >= 2;
+            fit_vx = line[0];
+            fit_vy = line[1];
+            fit_x0 = line[2];
+            fit_y0 = line[3];
+            have_fit = true;
         }
     }
 
-    bottom_line_px = std::move(raw_line);
-    printf("[offline] bottom-line(col-maxy): pts=%zu y=[%d,%d] stick=%.2f hit=%.2f (no fit)\n",
-           bottom_line_px.size(), y_min, y_max, stick_ratio, hit_ratio);
+    auto yFitAtX = [&](int x) -> int {
+        if (!have_fit)
+            return -1;
+        const float y = fit_y0 + (static_cast<float>(x) - fit_x0) * (fit_vy / fit_vx);
+        return static_cast<int>(std::round(y));
+    };
+
+    // 按 step 采样列：紧凑数组，避免空洞打断“最长连续重合段”
+    const int x_lo = std::max(left, xs.front());
+    const int x_hi = std::min(right, xs.back());
+    std::vector<int> sample_xs;
+    std::vector<char> overlap;
+    std::vector<int> y_fit_s;
+    sample_xs.reserve(static_cast<size_t>((x_hi - x_lo) / step + 2));
+
+    for (int x = x_lo; x <= x_hi; x += step)
+    {
+        const int y_mask = maskBottomAtX(x);
+        if (y_mask < 0)
+        {
+            // 无 mask：记为不重合，打断连续段
+            sample_xs.push_back(x);
+            overlap.push_back(0);
+            y_fit_s.push_back(0);
+            continue;
+        }
+
+        int y_fit = have_fit ? yFitAtX(x) : y_mask;
+        y_fit = std::max(top, std::min(y_fit, bottom)); // 截断到框内
+
+        sample_xs.push_back(x);
+        y_fit_s.push_back(y_fit);
+        overlap.push_back(std::abs(y_fit - y_mask) <= overlap_tol ? 1 : 0);
+    }
+
+    int best_s = -1, best_e = -1, best_len = 0;
+    int run_s = -1;
+    for (int i = 0; i <= static_cast<int>(overlap.size()); ++i)
+    {
+        const bool on = (i < static_cast<int>(overlap.size()) && overlap[static_cast<size_t>(i)]);
+        if (on && run_s < 0)
+            run_s = i;
+        if (!on && run_s >= 0)
+        {
+            const int len = i - run_s;
+            if (len > best_len)
+            {
+                best_len = len;
+                best_s = run_s;
+                best_e = i - 1;
+            }
+            run_s = -1;
+        }
+    }
+
+    if (best_len >= 2 && best_s >= 0)
+    {
+        bottom_line_px.reserve(static_cast<size_t>(best_len));
+        for (int i = best_s; i <= best_e; ++i)
+        {
+            const int xi = std::max(left, std::min(sample_xs[static_cast<size_t>(i)], right));
+            const int yi = std::max(top, std::min(y_fit_s[static_cast<size_t>(i)], bottom));
+            if (bottom_line_px.empty() ||
+                bottom_line_px.back().x != xi ||
+                bottom_line_px.back().y != yi)
+            {
+                bottom_line_px.emplace_back(xi, yi);
+            }
+        }
+
+        printf("[offline] bottom-line(fuse): raw=%zu overlap_run=%d x=[%d,%d] tol=%d "
+               "y=[%d,%d] stick=%.2f hit=%.2f fit=%d slope=%.3f\n",
+               raw_line.size(), best_len,
+               sample_xs[static_cast<size_t>(best_s)],
+               sample_xs[static_cast<size_t>(best_e)],
+               overlap_tol, y_min, y_max, stick_ratio, hit_ratio,
+               have_fit ? 1 : 0,
+               have_fit ? (fit_vy / fit_vx) : 0.0f);
+        return bottom_line_px.size() >= 2;
+    }
+
+    // 重合段过短：回退初版拟合，仅截断到目标框
+    if (have_fit)
+    {
+        const int n = std::max(2, params.fit_sample_num);
+        const float x0f = static_cast<float>(x_lo);
+        const float x1f = static_cast<float>(x_hi);
+        bottom_line_px.reserve(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i)
+        {
+            const float t = static_cast<float>(i) / static_cast<float>(n - 1);
+            const float x = x0f + t * (x1f - x0f);
+            int xi = static_cast<int>(std::round(x));
+            int yi = yFitAtX(xi);
+            xi = std::max(left, std::min(xi, right));
+            yi = std::max(top, std::min(yi, bottom));
+            bottom_line_px.emplace_back(xi, yi);
+        }
+        printf("[offline] bottom-line(fit-clamp): pts=%zu x=[%d,%d] (overlap too short)\n",
+               bottom_line_px.size(), x_lo, x_hi);
+        return bottom_line_px.size() >= 2;
+    }
+
+    // 无拟合：mask 下沿截断到框内
+    for (size_t i = 0; i < raw_line.size(); ++i)
+    {
+        cv::Point p = raw_line[i];
+        p.x = std::max(left, std::min(p.x, right));
+        p.y = std::max(top, std::min(p.y, bottom));
+        bottom_line_px.push_back(p);
+    }
+    printf("[offline] bottom-line(raw-clamp): pts=%zu\n", bottom_line_px.size());
     return bottom_line_px.size() >= 2;
 }
 
@@ -628,6 +744,7 @@ int main(int argc, char **argv)
     bl_params.median_k = get_int("bottom_line_median_k", 5);
     bl_params.fit_straight = get_bool("bottom_line_fit_straight", true);
     bl_params.fit_sample_num = get_int("bottom_line_fit_sample_num", 8);
+    bl_params.overlap_tol_px = get_int("bottom_line_overlap_tol_px", 10);
 
     printf("[offline] cfg=%s\n", cfg_path);
     printf("[offline] model=%s\n", model_path.c_str());
@@ -635,9 +752,10 @@ int main(int argc, char **argv)
     printf("[offline] output_dir=%s\n", output_dir.c_str());
     printf("[offline] decode=examples/yolov8_seg_glassobstacle (PROTO=%dx%d, BOX_THRESH=%.2f)\n",
            PROTO_WEIGHT, PROTO_HEIGHT, BOX_THRESH);
-    printf("[offline] bottom-line(col-maxy): step=%d median_k=%d fit=%d samples=%d\n",
+    printf("[offline] bottom-line(fuse): step=%d median_k=%d fit=%d samples=%d overlap_tol=%d\n",
            bl_params.sample_step_px, bl_params.median_k,
-           bl_params.fit_straight ? 1 : 0, bl_params.fit_sample_num);
+           bl_params.fit_straight ? 1 : 0, bl_params.fit_sample_num,
+           bl_params.overlap_tol_px);
 
     if (!makeDirs(output_dir))
     {
