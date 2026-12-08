@@ -1,0 +1,14 @@
+编译：
+  cd /home/chenkejing/RKNNProjects/rknn_model_zoo_EMdoor
+  ./build-linux-my-interface.sh -t rk3588 -a aarch64 -d yolov8_glassobstacleOfflineVisProject
+
+板端：
+  1) 改 config/cfg.txt 里 input_images_dir / output_images_dir
+  2) 把待测图放到 input_images_dir
+  3) 确认 model/*.rknn 与 coco_80_labels_list.txt 是真实文件（ls -l 不是坏链）
+  4) ./rknn_glassobstacle_offline_vis ./config/cfg.txt
+
+若仍报 invalid RKNN_MAGIC：
+  从玻璃工程拷贝模型到板端 demo/model/ 覆盖：
+  glassobstacle-seg_v001_date_20261120_yolov8s_p0.85-r0.83-map0.76_release-20261123.rknn
+  coco_80_labels_list.txt

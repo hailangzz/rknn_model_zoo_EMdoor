@@ -590,18 +590,33 @@ static inline float distance3D(const CameraCoordinate& a, const CameraCoordinate
 // 计算物体宽度、高度
 bool calcObjectSizeByAverage(const ObjectCameraDetectResult &one, ObjectSize3D &size_out)
 {
-    // 优先：底边建图线长度即玻璃宽度
+    // Full-contour mode: prefer bbox bottom corners for width
+    if (one.coords.size() >= 4)
+    {
+        // coords: 0=LT, 1=RT, 2=RB, 3=LB
+        size_out.width = distance3D(one.coords[3], one.coords[2]);
+        size_out.height = 0.0f;
+        if (std::isfinite(size_out.width) && size_out.width > 0.0f)
+            return true;
+    }
+
     if (one.add_edge_point_single_pixel_camera_coordinates.size() >= 2)
     {
-        size_out.width = calcBottomLineWidth(one.add_edge_point_single_pixel_camera_coordinates);
+        float x_min = one.add_edge_point_single_pixel_camera_coordinates.front().X;
+        float x_max = x_min;
+        for (const auto &p : one.add_edge_point_single_pixel_camera_coordinates)
+        {
+            x_min = std::min(x_min, p.X);
+            x_max = std::max(x_max, p.X);
+        }
+        size_out.width = x_max - x_min;
         size_out.height = 0.0f;
-        return size_out.width > 0.0f;
+        return std::isfinite(size_out.width) && size_out.width > 0.0f;
     }
 
     if (one.coords.size() < 2)
         return false;
 
-    // 兼容：coords[0]/左端, coords[1]=右端
     size_out.width = distance3D(one.coords[0], one.coords[1]);
     size_out.height = 0.0f;
     return std::isfinite(size_out.width) && size_out.width > 0.0f;

@@ -1489,6 +1489,68 @@ void deinit_post_process()
 //     od_results.results_seg[target_index].seg_mask = nullptr;
 // }
 
+bool keepLargestMaskComponentInplace(
+    uint8_t *seg_mask,
+    int width,
+    int height,
+    int min_area)
+{
+    if (!seg_mask || width <= 1 || height <= 1)
+        return false;
+
+    cv::Mat mask(height, width, CV_8UC1, seg_mask);
+    cv::Mat bin_mask;
+    cv::threshold(mask, bin_mask, 0, 255, cv::THRESH_BINARY);
+
+    // 不做开闭运算：只按连通域去掉对角飞点，保留主体边缘
+    cv::Mat labels, stats, centroids;
+    const int n_labels =
+        cv::connectedComponentsWithStats(bin_mask, labels, stats, centroids, 8, CV_32S);
+    if (n_labels <= 1)
+    {
+        memset(seg_mask, 0, static_cast<size_t>(width) * static_cast<size_t>(height));
+        return false;
+    }
+
+    int best_label = 1;
+    int best_area = stats.at<int>(1, cv::CC_STAT_AREA);
+    for (int lb = 2; lb < n_labels; ++lb)
+    {
+        const int a = stats.at<int>(lb, cv::CC_STAT_AREA);
+        if (a > best_area)
+        {
+            best_area = a;
+            best_label = lb;
+        }
+    }
+    if (best_area < std::max(1, min_area))
+    {
+        memset(seg_mask, 0, static_cast<size_t>(width) * static_cast<size_t>(height));
+        return false;
+    }
+
+    // 相对主体过小的碎片一律丢掉（例如主体对面底角飞点）
+    cv::Mat clean = cv::Mat::zeros(bin_mask.size(), CV_8UC1);
+    int kept = 0;
+    for (int lb = 1; lb < n_labels; ++lb)
+    {
+        const int a = stats.at<int>(lb, cv::CC_STAT_AREA);
+        // 只保留最大块；若还有接近主体的大块（>=35%），一并保留
+        const bool is_main = (lb == best_label);
+        const bool is_large_secondary =
+            (a >= static_cast<int>(0.35f * static_cast<float>(best_area)));
+        if (!is_main && !is_large_secondary)
+            continue;
+        clean.setTo(255, labels == lb);
+        ++kept;
+    }
+    memcpy(seg_mask, clean.data, static_cast<size_t>(width) * static_cast<size_t>(height));
+
+    printf("[glass] keep-largest-cc: components=%d kept=%d main_area=%d\n",
+           n_labels - 1, kept, best_area);
+    return kept > 0;
+}
+
 void extract_seg_mask_contours(
     object_segment_result *seg, // 只操作单个目标的 seg_mask
     int width,
@@ -1516,20 +1578,14 @@ void extract_seg_mask_contours(
         bin_mask,
         contours,
         hierarchy,
-        cv::RETR_EXTERNAL,      // 只提取最外层闭合轮廓
-        cv::CHAIN_APPROX_SIMPLE // 压缩连续点
+        cv::RETR_EXTERNAL,    // 只提取最外层闭合轮廓
+        cv::CHAIN_APPROX_NONE // 保留完整边缘点，避免 approx 改变形状
     );
 
     // -----------------------------
-    // 3️⃣ 可选轮廓简化
+    // 3️⃣ 直接输出原始轮廓（不做多边形逼近）
     // -----------------------------
-    out_contours.clear();
-    for (const auto &cnt : contours)
-    {
-        std::vector<cv::Point> approx;
-        cv::approxPolyDP(cnt, approx, 2.0, true); // 像素精度 2
-        out_contours.push_back(approx);
-    }
+    out_contours = std::move(contours);
 
     // 统计总点数并打印
     // -----------------------------
@@ -1843,123 +1899,119 @@ bool extractStableGlassBottomLineFromMask(
     const int right = std::max(0, std::min(box.right, width - 1));
     const int top = std::max(0, std::min(box.top, height - 1));
     const int bottom = std::max(0, std::min(box.bottom, height - 1));
-    if (right - left < 2 || bottom - top < 2)
+    const int roi_w = right - left + 1;
+    const int roi_h = bottom - top + 1;
+    if (roi_w < 3 || roi_h < 3)
         return false;
 
     // ---------------------------------------------------------
-    // 原理（修正版）：
-    // 检测框是 mask 的外接矩形，框底常被 mask“贴住”。
-    // 若仍从 box.bottom 往上扫，大多数列会立刻命中 → 线贴齐框底，
-    // 倾斜底边被淹没。正确做法是直接取 mask 外轮廓的下凸包链。
+    // 按列剪影下沿：降噪 → 最大连通域 → 每列 max-y → 中值 → 可选直线拟合
+    // 质量不足时返回 false，由调用方回退框底边
     // ---------------------------------------------------------
     cv::Mat full(height, width, CV_8UC1, const_cast<uint8_t *>(seg_mask));
-    cv::Rect roi(left, top, right - left + 1, bottom - top + 1);
+    cv::Rect roi(left, top, roi_w, roi_h);
     cv::Mat roi_mask;
     cv::threshold(full(roi), roi_mask, 0, 255, cv::THRESH_BINARY);
 
-    // 轻微开运算去毛刺；再腐蚀 1px，减弱“贴齐框底”的裁剪伪影
+    // 开运算去毛刺 + 闭运算填小孔
     cv::Mat kernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(3, 3));
     cv::morphologyEx(roi_mask, roi_mask, cv::MORPH_OPEN, kernel);
-    cv::erode(roi_mask, roi_mask, kernel);
+    cv::morphologyEx(roi_mask, roi_mask, cv::MORPH_CLOSE, kernel);
 
-    std::vector<std::vector<cv::Point>> contours;
-    cv::findContours(roi_mask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_NONE);
-    if (contours.empty())
+    cv::Mat labels, stats, centroids;
+    const int n_labels =
+        cv::connectedComponentsWithStats(roi_mask, labels, stats, centroids, 8, CV_32S);
+    if (n_labels <= 1)
         return false;
 
-    size_t best_idx = 0;
-    double best_area = -1.0;
-    for (size_t i = 0; i < contours.size(); ++i)
+    int best_label = 1;
+    int best_area = stats.at<int>(1, cv::CC_STAT_AREA);
+    for (int lb = 2; lb < n_labels; ++lb)
     {
-        const double a = cv::contourArea(contours[i]);
+        const int a = stats.at<int>(lb, cv::CC_STAT_AREA);
         if (a > best_area)
         {
             best_area = a;
-            best_idx = i;
+            best_label = lb;
         }
     }
-    if (best_area < 20.0 || contours[best_idx].size() < 3)
-        return false;
 
-    // 轮廓坐标从 ROI 还原到全图
-    std::vector<cv::Point> largest = contours[best_idx];
-    for (auto &p : largest)
+    const double box_area = static_cast<double>(roi_w) * static_cast<double>(roi_h);
+    const double fill_ratio = static_cast<double>(best_area) / (box_area + 1e-6);
+    // 面积过小 / 过碎：视为 mask 质量差
+    if (best_area < 80 || fill_ratio < 0.03)
     {
-        p.x += left;
-        p.y += top;
+        printf("[glass] mask-bottom reject: area=%d fill=%.3f (too weak)\n",
+               best_area, fill_ratio);
+        return false;
     }
 
-    std::vector<cv::Point> hull;
-    cv::convexHull(largest, hull, true);
-    std::vector<cv::Point> lower_chain;
-    if (!extractLowerHullChain(hull, lower_chain))
-        return false;
+    cv::Mat clean = cv::Mat::zeros(roi_mask.size(), CV_8UC1);
+    clean.setTo(255, labels == best_label);
 
-    // 按下凸包链按 x 重采样（保留倾斜）
     const int step = std::max(1, sample_step_px);
-    const int x_min = std::min(lower_chain.front().x, lower_chain.back().x);
-    const int x_max = std::max(lower_chain.front().x, lower_chain.back().x);
-    if (x_max - x_min < 2)
-        return false;
-
     std::vector<int> xs;
     std::vector<int> ys;
-    for (int x = x_min; x <= x_max; x += step)
+    xs.reserve(static_cast<size_t>(roi_w / step + 2));
+    ys.reserve(static_cast<size_t>(roi_w / step + 2));
+
+    int expected_cols = 0;
+    for (int x = 0; x < roi_w; x += step)
     {
-        // 在下凸包折线上线性插值 y(x)
-        double y_interp = -1.0;
-        for (size_t i = 1; i < lower_chain.size(); ++i)
+        ++expected_cols;
+        int found_y = -1;
+        // 自下而上：第一个前景像素即该列下沿
+        for (int y = roi_h - 1; y >= 0; --y)
         {
-            const cv::Point &a = lower_chain[i - 1];
-            const cv::Point &b = lower_chain[i];
-            const int xa = a.x;
-            const int xb = b.x;
-            if ((x >= xa && x <= xb) || (x >= xb && x <= xa))
+            if (clean.at<uint8_t>(y, x) > 0)
             {
-                if (xa == xb)
-                    y_interp = 0.5 * (a.y + b.y);
-                else
-                {
-                    const double t = static_cast<double>(x - xa) / static_cast<double>(xb - xa);
-                    y_interp = a.y + t * (b.y - a.y);
-                }
+                found_y = y;
                 break;
             }
         }
-        if (y_interp < 0)
+        if (found_y < 0)
             continue;
-        xs.push_back(x);
-        ys.push_back(static_cast<int>(std::round(y_interp)));
+        xs.push_back(left + x);
+        ys.push_back(top + found_y);
     }
 
-    if (xs.size() < 2)
+    const float hit_ratio =
+        expected_cols > 0
+            ? static_cast<float>(xs.size()) / static_cast<float>(expected_cols)
+            : 0.0f;
+    if (xs.size() < 2 || hit_ratio < 0.35f)
     {
-        // 兜底：直接用下凸包端点
-        bottom_line_px = lower_chain;
-        return bottom_line_px.size() >= 2;
+        printf("[glass] mask-bottom reject: hits=%zu/%d ratio=%.2f\n",
+               xs.size(), expected_cols, hit_ratio);
+        return false;
     }
 
-    // 轻量中值（窗口不宜过大，否则会抹平倾斜）
-    medianFilter1D(ys, std::min(median_k, 5));
+    // 1D 中值抑制毛刺；窗口过大易抹平倾斜，上限 7
+    medianFilter1D(ys, std::min(std::max(1, median_k), 7));
 
     std::vector<cv::Point> raw_line;
     raw_line.reserve(xs.size());
-    for (size_t i = 0; i < xs.size(); ++i)
-        raw_line.emplace_back(xs[i], ys[i]);
-
-    // 统计是否仍大量贴框底（便于现场判断）
+    int y_min = ys.front();
+    int y_max = ys.front();
     int stick_cnt = 0;
-    int y_min = raw_line.front().y;
-    int y_max = raw_line.front().y;
-    for (const auto &p : raw_line)
+    for (size_t i = 0; i < xs.size(); ++i)
     {
-        if (p.y >= bottom - 1)
-            stick_cnt++;
-        y_min = std::min(y_min, p.y);
-        y_max = std::max(y_max, p.y);
+        raw_line.emplace_back(xs[i], ys[i]);
+        y_min = std::min(y_min, ys[i]);
+        y_max = std::max(y_max, ys[i]);
+        if (ys[i] >= bottom - 1)
+            ++stick_cnt;
     }
     const float stick_ratio =
         static_cast<float>(stick_cnt) / static_cast<float>(raw_line.size());
+
+    // 几乎整条贴齐框底且 y 跨度极小：更像噪声/裁剪伪影，回退框底更稳
+    if (stick_ratio > 0.90f && (y_max - y_min) <= 2)
+    {
+        printf("[glass] mask-bottom reject: stick=%.2f y_span=%d (degenerate)\n",
+               stick_ratio, y_max - y_min);
+        return false;
+    }
 
     if (fit_straight_line && raw_line.size() >= 3)
     {
@@ -1993,16 +2045,16 @@ bool extractStableGlassBottomLineFromMask(
                 bottom_line_px.emplace_back(xi, yi);
             }
 
-            printf("[glass] bottom-line(lower-hull): pts=%zu fit=%zu y=[%d,%d] stick_box=%.2f slope=%.3f\n",
-                   raw_line.size(), bottom_line_px.size(), y_min, y_max, stick_ratio,
+            printf("[glass] bottom-line(col-maxy): raw=%zu fit=%zu y=[%d,%d] stick=%.2f hit=%.2f slope=%.3f\n",
+                   raw_line.size(), bottom_line_px.size(), y_min, y_max, stick_ratio, hit_ratio,
                    vy / vx);
             return bottom_line_px.size() >= 2;
         }
     }
 
     bottom_line_px = std::move(raw_line);
-    printf("[glass] bottom-line(lower-hull): pts=%zu y=[%d,%d] stick_box=%.2f (no fit)\n",
-           bottom_line_px.size(), y_min, y_max, stick_ratio);
+    printf("[glass] bottom-line(col-maxy): pts=%zu y=[%d,%d] stick=%.2f hit=%.2f (no fit)\n",
+           bottom_line_px.size(), y_min, y_max, stick_ratio, hit_ratio);
     return bottom_line_px.size() >= 2;
 }
 
@@ -2134,7 +2186,7 @@ bool isGlassObstacleValid(const ObjectCameraDetectResult &one,
     const size_t edge_num = one.add_edge_point_single_pixel_camera_coordinates.size();
     if (static_cast<int>(edge_num) < config.min_edge_points)
     {
-        printf("[filter] reject: bottom_line_points=%zu < min=%d\n",
+        printf("[filter] reject: edge_points=%zu < min=%d\n",
                edge_num, config.min_edge_points);
         return false;
     }

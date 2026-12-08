@@ -61,6 +61,13 @@ char *coco_cls_to_name(int cls_id);
 int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t *letter_box, float conf_threshold, float nms_threshold, object_detect_result_list *od_results);
 int clamp(float val, int min, int max);
 
+// 去掉 mask 中与主体分离的小飞点：只保留最大连通域（不做形态学，避免伤边缘）
+bool keepLargestMaskComponentInplace(
+    uint8_t *seg_mask,
+    int width,
+    int height,
+    int min_area = 50);
+
 void extract_seg_mask_contours(
     object_segment_result *seg, // 只操作单个目标的 seg_mask
     int width,
@@ -91,7 +98,7 @@ bool extractGlassBottomContactLine(
     int sample_step_px,
     std::vector<cv::Point> &bottom_line_px);
 
-// 稳定提取：在检测框内从框底向上扫 mask（旧方案，mask 下沿易抖）
+// 稳定提取：ROI 降噪后按列取 mask 剪影下沿（max-y）；质量差返回 false 供回退框底
 bool extractStableGlassBottomLineFromMask(
     const uint8_t *seg_mask,
     int width,
@@ -103,7 +110,7 @@ bool extractStableGlassBottomLineFromMask(
     int fit_sample_num,
     std::vector<cv::Point> &bottom_line_px);
 
-// 最简方案：直接用检测框底边 (left,bottom)-(right,bottom) 作为建图/可视化线
+// 兜底：检测框底边 (left,bottom)-(right,bottom)
 bool extractBBoxBottomLine(
     const image_rect_t &box,
     int sample_num,

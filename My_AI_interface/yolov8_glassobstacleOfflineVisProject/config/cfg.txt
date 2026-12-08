@@ -1,0 +1,60 @@
+// 离线玻璃障碍可视化：读指定目录图片 → 推理 → 画框+mark → 存到输出目录
+
+task_name=glassobstacle_offline_vis
+model_path=./model/glassobstacle-seg_v001_date_20261120_yolov8s_p0.85-r0.83-map0.76_release-20261123.rknn
+input_width=640
+input_height=640
+score_threshold=0.53f
+
+max_frame_threshold=3
+BASE_AREA=229
+
+camera_z_axle_top_resize_rate=1.0
+camera_z_axle_polyfit_w0=0.2220
+camera_z_axle_polyfit_w1=0.8531
+camera_z_axle_polyfit_w2=0.1568
+
+camera_fx=411.381960
+camera_fy=411.535817
+camera_cx=637.411269
+camera_cy=351.293005
+camera_H=0.209539
+camera_pitch=-0.0318038
+camera_D_0=1.171783
+camera_D_1=0.226351
+camera_D_2=0.000015
+camera_D_3=0.000199
+camera_D_4=0.003289
+camera_D_5=1.455798
+camera_D_6=0.474246
+camera_D_7=0.024653
+
+max_detect_distance_m=3.0
+min_detect_distance_m=0.15
+min_edge_points=4
+min_object_width_m=0.3
+max_object_width_m=6.0
+min_object_height_m=0.3
+
+bottom_line_sample_step_px=2
+bottom_line_median_k=5
+bottom_line_fit_straight=true
+bottom_line_fit_sample_num=8
+floating_bottom_gap_ratio=0.10
+glass_floating_assume_height_m=0.05
+
+debug_score_threshold=0.3f
+save_debug_images_path=./images
+save_images_path_spatial_location_val=./images
+is_save_debug_images=false
+fps_limit=3
+
+glassobstacle_inspection_enable_ctrl_by_cfg=false
+glassobstacle_inspection_enable=true
+
+// ========== 离线可视化专用 ==========
+// 板端待推理图片目录（支持 jpg/jpeg/png/bmp）
+input_images_dir=/home/robot/share/AI_Program/glassobstacleOfflineVis/images_in
+// 标注结果保存目录
+output_images_dir=/home/robot/share/AI_Program/glassobstacleOfflineVis/images_out
+// 离线可视化：直接画模型原始 mark + 框，不做连通域/面积过滤

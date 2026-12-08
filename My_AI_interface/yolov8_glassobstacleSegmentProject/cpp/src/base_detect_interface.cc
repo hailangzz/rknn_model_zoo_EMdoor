@@ -1,6 +1,7 @@
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
+#include <algorithm>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -303,17 +304,17 @@ bool real_detect_infer(
         ObjectCameraDetectResult one;
 
         // ====================================================
-        // 建图/可视化底边：直接用检测框下沿线（最稳，不再抽 mask 下沿）
+        // 输出 mark 轮廓：只去掉与主体分离的小飞点（对角底角误检），
+        // 不做形态学/平滑，尽量保持模型原始边缘
         // ====================================================
 
-        std::vector<cv::Point> bottom_line_px;
-        const int sample_num = std::max(2, g_ctx.config.bottom_line_fit_sample_num);
-        if (!extractBBoxBottomLine(det->box, sample_num, bottom_line_px))
+        if (!keepLargestMaskComponentInplace(
+                seg->seg_mask,
+                src_image.width,
+                src_image.height,
+                50))
         {
-            printf("[filter] reject: invalid bbox bottom line, prop=%.3f box=(%d,%d)-(%d,%d)\n",
-                   det->prop,
-                   det->box.left, det->box.top,
-                   det->box.right, det->box.bottom);
+            printf("[filter] reject: no valid mask component, prop=%.3f\n", det->prop);
             if (seg->seg_mask)
             {
                 free(seg->seg_mask);
@@ -322,77 +323,55 @@ bool real_detect_infer(
             continue;
         }
 
-        // 不再依赖 mask 几何，直接释放
-        if (seg->seg_mask)
-        {
-            free(seg->seg_mask);
-            seg->seg_mask = nullptr;
-        }
-
-        const bool grounded = isGlassBottomGroundContact(
-            det->box,
+        std::vector<std::vector<cv::Point>> contours;
+        extract_seg_mask_contours(
+            seg,
+            src_image.width,
             src_image.height,
-            g_ctx.config.floating_bottom_gap_ratio);
+            contours);
 
-        float plane_y = 0.0f;
-        std::vector<CameraCoordinate> raw_line_xyz;
-        if (!g_ctx.camera_params->projectGlassBottomLineAuto(
-                bottom_line_px,
-                g_ctx.config,
-                grounded,
-                raw_line_xyz,
-                &plane_y))
+        if (contours.empty())
         {
-            printf("[filter] reject: bottom line 3D projection failed (grounded=%d, box_bottom=%d, img_h=%d, line_px=%zu)\n",
-                   grounded ? 1 : 0,
-                   det->box.bottom,
-                   src_image.height,
-                   bottom_line_px.size());
+            printf("[filter] reject: empty mark contours, prop=%.3f\n", det->prop);
             continue;
         }
 
-        std::vector<CameraCoordinate> bottom_line_xyz;
-        float line_width_m = -1.0f;
-        float nearest_m = -1.0f;
-        if (!sanitizeGlassBottomLineXYZ(
-                raw_line_xyz,
-                g_ctx.config,
-                bottom_line_xyz,
-                &line_width_m,
-                &nearest_m))
+        // 轮廓层再保险：丢掉相对最大块过小的外轮廓飞点
+        double max_area = 0.0;
+        for (const auto &cnt : contours)
+            max_area = std::max(max_area, cv::contourArea(cnt));
+
+        std::vector<std::vector<cv::Point>> contours_keep;
+        contours_keep.reserve(contours.size());
+        for (auto &cnt : contours)
         {
-            printf("[filter] reject: sanitize bottom line failed (raw=%zu)\n",
-                   raw_line_xyz.size());
+            if (cnt.size() < 3)
+                continue;
+            const double a = cv::contourArea(cnt);
+            if (a < 20.0)
+                continue;
+            if (max_area > 1.0 && a < 0.35 * max_area)
+                continue; // 对角小块误检
+            contours_keep.push_back(std::move(cnt));
+        }
+        if (contours_keep.empty())
+        {
+            printf("[filter] reject: all mark contours filtered, prop=%.3f\n", det->prop);
             continue;
         }
 
-        // ====================================================
-        // 填充结果：建图用底边三维线；可视化用二维底边折线
-        // ====================================================
+        one.object_contours_mark_point = contours_keep;
 
-        one.prop = det->prop;
-        one.cls_id = g_ctx.config.BASE_AREA;
-        one.target_box.left = det->box.left;
-        one.target_box.top = det->box.top;
-        one.target_box.right = det->box.right;
-        one.target_box.bottom = det->box.bottom;
+        memset(&det->camera_coordinates, 0, sizeof(det->camera_coordinates));
+        g_ctx.camera_params->ObjectboxToCameraXYZ(det, contours_keep);
+        fillCameraDetectResult(det, one, g_ctx.config);
 
-        one.add_edge_point_single_pixel_camera_coordinates = bottom_line_xyz;
-        one.object_contours_mark_point = {bottom_line_px};
-
-        // coords：左/右端点（兼容旧字段；不再输出不可靠的上沿角点）
-        one.coords.assign(4, CameraCoordinate{0.f, 0.f, 0.f});
-        if (!bottom_line_xyz.empty())
+        if (det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates)
         {
-            one.coords[0] = bottom_line_xyz.front();
-            one.coords[1] = bottom_line_xyz.back();
-            one.coords[2] = bottom_line_xyz.back();
-            one.coords[3] = bottom_line_xyz.front();
+            free(det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates);
+            det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates = nullptr;
+            det->camera_coordinates.add_edge_point_num = 0;
         }
-
-        // ====================================================
-        // 几何后处理过滤
-        // ====================================================
 
         float nearest_check = -1.0f;
         if (!isGlassObstacleValid(one, g_ctx.config, &nearest_check))
@@ -400,18 +379,23 @@ bool real_detect_infer(
             continue;
         }
 
-        printf("[glass] bbox-bottom line_pts=%zu width=%.3fm nearest=%.3fm grounded=%d plane_y=%.3f box_y=%d\n",
-               bottom_line_xyz.size(),
-               line_width_m,
+        ObjectSize3D size{};
+        const float width =
+            calcObjectSizeByAverage(one, size) ? size.width : -1.0f;
+        printf("[glass] raw-mark cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f\n",
+               one.object_contours_mark_point.size(),
+               one.add_edge_point_single_pixel_camera_coordinates.size(),
+               width,
                nearest_check,
-               grounded ? 1 : 0,
-               plane_y,
-               det->box.bottom);
+               one.prop);
 
         results.push_back(std::move(one));
 
-        debug_all_contours.push_back(bottom_line_px);
-        debug_all_cls_ids.push_back(det->cls_id);
+        for (const auto &contour : one.object_contours_mark_point)
+        {
+            debug_all_contours.push_back(contour);
+            debug_all_cls_ids.push_back(det->cls_id);
+        }
     }
 
     // ========================================================

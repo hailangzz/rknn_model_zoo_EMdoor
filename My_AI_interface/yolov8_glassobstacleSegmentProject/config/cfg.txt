@@ -52,8 +52,8 @@ min_object_width_m=0.3
 max_object_width_m=6.0
 min_object_height_m=0.3
 
-//玻璃底端接地线（语义建图只建这条线）
-//当前策略：直接使用检测框下沿线，采样点数由 bottom_line_fit_sample_num 控制
+//玻璃 mark 输出：模型 mask 直接提轮廓（不做形态学/连通域/平滑）
+//下列 bottom_line_* 保留兼容，当前主路径不再依赖
 bottom_line_sample_step_px=2
 bottom_line_median_k=5
 bottom_line_fit_straight=true

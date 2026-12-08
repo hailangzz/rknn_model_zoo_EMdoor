@@ -14,7 +14,10 @@ score_threshold=0.53f
 max_frame_threshold=3
 
 //BASE的类别ID，于建图配合，设定BASE目标的重要程度（玻璃语义231）
-BASE_AREA=231
+//BASE的类别ID，于建图配合，设定BASE目标的重要程度
+// 229：感知调试id（调试使用，不影响设备运动控制）
+// 60:地毯检测、201：线材检测、221：液体检测、231:玻璃检测
+BASE_AREA=229
 
 //相机坐标系：远端Z轴比例缩放
 camera_z_axle_top_resize_rate=1.0
@@ -49,8 +52,8 @@ min_object_width_m=0.3
 max_object_width_m=6.0
 min_object_height_m=0.3
 
-//玻璃底端接地线（语义建图只建这条线）
-//当前策略：直接使用检测框下沿线，采样点数由 bottom_line_fit_sample_num 控制
+//玻璃 mark 输出：降噪后直接输出整块分割轮廓（不再抽底边线）
+//下列 bottom_line_* 保留兼容，当前主路径不再依赖
 bottom_line_sample_step_px=2
 bottom_line_median_k=5
 bottom_line_fit_straight=true

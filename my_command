@@ -50,6 +50,7 @@ onnx 模型转rknn:
 
 
 板端程序测试：
+  ./build-linux-my-interface.sh -t rk3588 -a aarch64 -d yolov8_glassobstacleOfflineVisProject
 
 
 
