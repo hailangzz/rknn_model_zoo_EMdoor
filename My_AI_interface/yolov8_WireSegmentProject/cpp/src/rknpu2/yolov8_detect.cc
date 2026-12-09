@@ -96,6 +96,10 @@ ConfigInfo readConfig(const std::string &filename)
     cfg_values.max_frame_threshold = get_int("max_frame_threshold", 3);
     cfg_values.BASE_AREA = get_int("BASE_AREA", 229);
 
+    cfg_values.enable_distance_filter = get_bool("enable_distance_filter", true);
+    cfg_values.min_object_distance_m = get_float("min_object_distance_m", 0.08f);
+    cfg_values.max_object_distance_m = get_float("max_object_distance_m", 1.20f);
+
     cfg_values.camera_z_axle_top_resize_rate = get_float("camera_z_axle_top_resize_rate", 1.0f);
     cfg_values.camera_z_axle_polyfit_w0 = get_float("camera_z_axle_polyfit_w0", 0.2220f);
     cfg_values.camera_z_axle_polyfit_w1 = get_float("camera_z_axle_polyfit_w1", 0.8531f);

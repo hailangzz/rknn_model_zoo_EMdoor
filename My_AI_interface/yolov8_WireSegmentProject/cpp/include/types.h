@@ -48,6 +48,11 @@ struct ConfigInfo
     int max_frame_threshold;
     int BASE_AREA; // 基础目标的classid，用于建图时，确认世界地图上障碍物构建，基础区域的重要程度
 
+    // 远距离过滤：使用已有地面投影结果中的前向距离 Z（米）
+    bool enable_distance_filter;
+    float min_object_distance_m;
+    float max_object_distance_m;
+
     float camera_z_axle_top_resize_rate; // 相机坐标系，Z轴远端缩放比例
     float camera_z_axle_polyfit_w0;      // 多项式拟合，二次项系数
     float camera_z_axle_polyfit_w1;      // 多项式拟合，一次项系数

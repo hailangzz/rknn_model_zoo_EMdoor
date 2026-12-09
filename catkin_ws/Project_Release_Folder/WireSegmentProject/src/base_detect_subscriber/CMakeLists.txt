@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.0.2)
-project(base_detect_subscriber)
+project(wire_detect_subscriber)
 
 # ------------------------------------------------
 # 找 ROS & 依赖包
@@ -41,12 +41,12 @@ include_directories(
 # ------------------------------------------------
 # 可执行程序
 # ------------------------------------------------
-add_executable(main_base_detect_subscriber_node
+add_executable(main_wire_detect_subscriber_node
   src/main_subscriber_node.cpp
   src/subscriber_operation.cpp
 )
 
-set_target_properties(main_base_detect_subscriber_node PROPERTIES
+set_target_properties(main_wire_detect_subscriber_node PROPERTIES
   INSTALL_RPATH "$ORIGIN/../../share/Wire_detect_subscriber/lib"
   BUILD_WITH_INSTALL_RPATH TRUE
 )
@@ -54,7 +54,7 @@ set_target_properties(main_base_detect_subscriber_node PROPERTIES
 # ------------------------------------------------
 # 链接库
 # ------------------------------------------------
-target_link_libraries(main_base_detect_subscriber_node
+target_link_libraries(main_wire_detect_subscriber_node
   ${catkin_LIBRARIES}
   ${OpenCV_LIBRARIES}
 
@@ -68,7 +68,7 @@ target_link_libraries(main_base_detect_subscriber_node
 # ------------------------------------------------
 # 依赖（消息 / catkin）
 # ------------------------------------------------
-add_dependencies(main_base_detect_subscriber_node
+add_dependencies(main_wire_detect_subscriber_node
   ${${PROJECT_NAME}_EXPORTED_TARGETS}
   ${catkin_EXPORTED_TARGETS}
 )
@@ -78,7 +78,7 @@ add_dependencies(main_base_detect_subscriber_node
 # ------------------------------------------------
 
 # 1️⃣ 安装可执行程序
-install(TARGETS main_base_detect_subscriber_node
+install(TARGETS main_wire_detect_subscriber_node
   RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 

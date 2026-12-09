@@ -1,6 +1,9 @@
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cfloat>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -8,6 +11,75 @@
 #include "map.h"
 
 static DetectContext g_ctx;
+
+// 取目标最近有效前向距离 Z（米）：优先边缘点，其次框角点。不改 3D 转换，只用已有结果。
+static bool getNearestForwardDistanceM(const ObjectCameraDetectResult &one, float &z_out)
+{
+    float z_min = FLT_MAX;
+    bool ok = false;
+
+    auto consider = [&](float z) {
+        if (!std::isfinite(z) || z <= 0.0f)
+            return;
+        if (z < z_min)
+        {
+            z_min = z;
+            ok = true;
+        }
+    };
+
+    for (const auto &p : one.add_edge_point_single_pixel_camera_coordinates)
+        consider(p.Z);
+    for (const auto &p : one.coords)
+        consider(p.Z);
+
+    if (ok)
+        z_out = z_min;
+    return ok;
+}
+
+static bool passDistanceFilter(const ObjectCameraDetectResult &one, const ConfigInfo &cfg)
+{
+    if (!cfg.enable_distance_filter)
+        return true;
+
+    float z_near = 0.0f;
+    if (!getNearestForwardDistanceM(one, z_near))
+    {
+        printf("[DistanceFilter] drop: no valid Z\n");
+        return false;
+    }
+
+    if (z_near < cfg.min_object_distance_m || z_near > cfg.max_object_distance_m)
+    {
+        printf("[DistanceFilter] drop: Z=%.3fm not in [%.3f, %.3f]\n",
+               z_near, cfg.min_object_distance_m, cfg.max_object_distance_m);
+        return false;
+    }
+    return true;
+}
+
+// max_frame_threshold: 命中+1 / 未命中-1，达到 ceil(N/2) 才对外输出
+static void applyFrameConfirmFilter(std::vector<ObjectCameraDetectResult> &results, DetectContext &ctx)
+{
+    const int max_f = std::max(1, ctx.config.max_frame_threshold);
+    const int need = (max_f + 1) / 2;
+
+    if (!results.empty())
+        ctx.frame_confirm_counter = std::min(ctx.frame_confirm_counter + 1, max_f);
+    else
+        ctx.frame_confirm_counter = std::max(ctx.frame_confirm_counter - 1, 0);
+
+    if (ctx.frame_confirm_counter < need)
+    {
+        if (!results.empty())
+        {
+            printf("[FrameConfirm] suppress: counter=%d need=%d (max_frame_threshold=%d)\n",
+                   ctx.frame_confirm_counter, need, max_f);
+        }
+        results.clear();
+    }
+}
 
 bool base_model_init(const char *config_path)
 {
@@ -67,6 +139,9 @@ bool base_reload_runtime_config()
     g_ctx.config.score_threshold = new_cfg.score_threshold;
     g_ctx.config.debug_score_threshold = new_cfg.debug_score_threshold;
     g_ctx.config.max_frame_threshold = new_cfg.max_frame_threshold;
+    g_ctx.config.enable_distance_filter = new_cfg.enable_distance_filter;
+    g_ctx.config.min_object_distance_m = new_cfg.min_object_distance_m;
+    g_ctx.config.max_object_distance_m = new_cfg.max_object_distance_m;
     g_ctx.config.BASE_AREA = new_cfg.BASE_AREA;
     g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
     g_ctx.config.save_images_path_spatial_location_val = new_cfg.save_images_path_spatial_location_val;
@@ -87,13 +162,18 @@ bool base_reload_runtime_config()
         }
     }
 
-    printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d wire_enable=%d score=%.3f fps=%d BASE_AREA=%d\n",
+    printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d wire_enable=%d score=%.3f fps=%d BASE_AREA=%d "
+           "dist_filter=%d Z=[%.2f,%.2f] max_frame=%d\n",
            g_ctx.config.is_save_debug_images ? 1 : 0,
            g_ctx.config.wire_inspection_enable_ctrl_by_cfg ? 1 : 0,
            g_ctx.config.wire_inspection_enable ? 1 : 0,
            g_ctx.config.score_threshold,
            g_ctx.config.fps_limit,
-           g_ctx.config.BASE_AREA);
+           g_ctx.config.BASE_AREA,
+           g_ctx.config.enable_distance_filter ? 1 : 0,
+           g_ctx.config.min_object_distance_m,
+           g_ctx.config.max_object_distance_m,
+           g_ctx.config.max_frame_threshold);
     return true;
 }
 
@@ -281,9 +361,9 @@ bool real_detect_infer(
         object_segment_result *seg =
             &od_results.results_seg[i];
 
-        if (!seg)
+        if (!seg || !seg->seg_mask)
         {
-            printf("seg ptr invalid!\n");
+            printf("seg mask invalid, skip det[%d]\n", i);
             continue;
         }
 
@@ -312,6 +392,13 @@ bool real_detect_infer(
         filter_mask_contours(
             contours,
             contours_filtered);
+
+        // 空轮廓：不输出该目标（避免仅有框、无可用地点）
+        if (contours_filtered.empty())
+        {
+            printf("[ContourFilter] drop det[%d]: empty contours after filter\n", i);
+            continue;
+        }
 
         // ====================================================
         // 平滑轮廓
@@ -343,7 +430,7 @@ bool real_detect_infer(
             sizeof(box_camera_coordinates));
 
         // ====================================================
-        // 转换相机坐标
+        // 转换相机坐标（不改转换实现，仅消费结果）
         // ====================================================
 
         g_ctx.camera_params->ObjectboxToCameraXYZ(
@@ -358,6 +445,12 @@ bool real_detect_infer(
             det,
             one,
             g_ctx.config);
+
+        // 远距离过滤：基于已有地面投影 Z（摄像头前方地面距离）
+        if (!passDistanceFilter(one, g_ctx.config))
+        {
+            continue;
+        }
 
         results.push_back(one);
 
@@ -378,6 +471,9 @@ bool real_detect_infer(
             one,
             size);
     }
+
+    // 跨帧稳定确认（使用 cfg: max_frame_threshold）
+    applyFrameConfirmFilter(results, g_ctx);
 
     // ========================================================
     // Debug保存

@@ -18,12 +18,15 @@
 #define NMS_THRESH 0.45
 #define BOX_THRESH 0.35
 #define PROP_BOX_SIZE (5 + OBJ_CLASS_NUM)
+// 实际生成 seg mask 的上限（防 OOM）；count 会与该上限对齐
+#define MAX_SEG_MASK_NUM 8
 
 #define PROTO_CHANNEL 32
-// #define PROTO_HEIGHT 160
-// #define PROTO_WEIGHT 160
-#define PROTO_HEIGHT 240
-#define PROTO_WEIGHT 240
+#define PROTO_HEIGHT 160
+#define PROTO_WEIGHT 160
+// #define PROTO_HEIGHT 240
+// #define PROTO_WEIGHT 240
+
 // #define PROTO_HEIGHT 240
 // #define PROTO_WEIGHT 144
 // #define PROTO_HEIGHT 320

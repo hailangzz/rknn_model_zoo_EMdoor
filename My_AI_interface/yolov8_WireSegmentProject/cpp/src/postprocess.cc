@@ -1321,9 +1321,9 @@ int post_process(rknn_app_context_t *app_ctx,
         last_count++;
     }
 
-    od_results->count = last_count;
-
-    int boxes_num = std::min(last_count, 5); // 👉 限制数量（防OOM）
+    int boxes_num = std::min(last_count, MAX_SEG_MASK_NUM); // 限制 mask 数量（防OOM）
+    // count 与实际生成 mask 的目标数对齐，避免后续遍历无 mask 的框
+    od_results->count = boxes_num;
 
     if (boxes_num <= 0)
         return 0;
