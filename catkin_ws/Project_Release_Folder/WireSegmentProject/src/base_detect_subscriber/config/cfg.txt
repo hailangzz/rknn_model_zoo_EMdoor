@@ -24,7 +24,7 @@ max_object_distance_m=1.20
 //BASE的类别ID，于建图配合，设定BASE目标的重要程度
 // 229：感知调试id（调试使用，不影响设备运动控制）
 // 60:地毯检测、201：线材检测、221：液体检测、
-BASE_AREA=201
+BASE_AREA=229
 
 //相机坐标系：远端Z轴比例缩放
 camera_z_axle_top_resize_rate=1.0
@@ -54,7 +54,7 @@ save_debug_images_path=/home/robot/share/AI_Program/WireSegmentProject/images
 save_images_path_spatial_location_val=/home/robot/share/AI_Program/WireSegmentProject/spatial_location_val_images
 // true/false：是否开启样本/调试图片存储（运行时可热加载）
 is_save_debug_images=true
-fps_limit=3
+fps_limit=2
 
 // 是否由本 cfg 控制 rosparam /task_manager/wire_inspection_enable
 // true=临时用 cfg 写入该参数；false=不写，完全跟随系统侧设置
