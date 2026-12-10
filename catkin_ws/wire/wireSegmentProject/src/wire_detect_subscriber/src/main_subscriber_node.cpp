@@ -4,7 +4,7 @@
 
 int main(int argc, char** argv)
 {
-    ros::init(argc, argv, "liquad_detect_ros_node");
+    ros::init(argc, argv, "wire_detect_ros_node");
     ros::NodeHandle nh;
 
     try

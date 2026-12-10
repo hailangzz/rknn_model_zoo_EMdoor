@@ -7,6 +7,7 @@ CarpetDetectNode::CarpetDetectNode(ros::NodeHandle& nh)
       has_new_frame_ = false;
       running_ = true;
       infer_enable_ = false;  // 默认允许推理
+    nh_.param<bool>("publish_debug_image", publish_debug_image_, true);
 
       /* 初始化模型 */
       if (!carpet_model_init("./config/cfg.txt"))
@@ -22,7 +23,8 @@ CarpetDetectNode::CarpetDetectNode(ros::NodeHandle& nh)
       detect_result_pub_ = nh_.advertise<carpet_detect_msgs::ObjectCameraDetectResultArray>( detect_result_pub_topic_, 1);
 
       // 新增：发布带检测框图像
-      debug_image_pub_ = nh_.advertise<sensor_msgs::Image>(debug_image_pub_topic_, 1);
+      if (publish_debug_image_)
+        debug_image_pub_ = nh_.advertise<sensor_msgs::Image>(debug_image_pub_topic_, 1);
 
       /* 启动 ROS 参数监控线程 */
       rosparam_monitor_thread_ = std::thread(&CarpetDetectNode::rosparamMonitorLoop, this);
@@ -132,7 +134,8 @@ void CarpetDetectNode::inferenceLoop()
         ROS_DEBUG("detect_result_pub_ published, size=%zu", msg.results.size());
 
         // 发布绘图结果
-        publishDebugImage(img, camera_coordinates_results_, msg.header);
+        if (publish_debug_image_)
+            publishDebugImage(img, camera_coordinates_results_, msg.header);
     }
 
     // ROS_INFO("YOLOv8 inference thread exited");

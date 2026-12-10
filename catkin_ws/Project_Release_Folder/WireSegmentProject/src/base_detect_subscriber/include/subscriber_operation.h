@@ -50,7 +50,7 @@ private:
 
     /* ============ 检测功能开关 ============ */
     bool infer_enable_;                                                             // 私有推理开关
-    const std::string infer_enable_param_ = "/task_manager/wire_inspection_enable"; // ROS param 名
+    const std::string infer_enable_param_ = "/task_manager/AI/wire_inspection_enable"; // ROS param 名
     std::thread rosparam_monitor_thread_;                                           // 新增：监控开关参数线程
 
     /* ============ 图像缓冲 ============ */
@@ -69,6 +69,9 @@ private:
 
     // 可视化图像发布器
     ros::Publisher debug_image_pub_;
+
+    // results 始终发布；debug image 可关（多模型同机时避免互抢，不影响控制）
+    bool publish_debug_image_;
     const std::string debug_image_pub_topic_ = "/camera_detect/object_camera_coordinates_image";
 
     // ros下坐标系标志

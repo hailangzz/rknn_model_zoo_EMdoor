@@ -56,7 +56,7 @@ private:
 
     /* ============ 检测开关 ============ */
     bool infer_enable_;
-    const std::string infer_enable_param_ = "/task_manager/carpet_inspection_enable";
+    const std::string infer_enable_param_ = "/task_manager/AI/standbase_inspection_enable";
     std::thread rosparam_monitor_thread_;
 
     /* ============ 图像缓存 ============ */
@@ -70,6 +70,9 @@ private:
     /* ============ 发布器 ============ */
     ros::Publisher detect_result_pub_;
     ros::Publisher debug_image_pub_;
+
+    // results 始终发布；debug image 可关（多模型同机时避免互抢，不影响控制）
+    bool publish_debug_image_;
 
     const std::string detect_result_pub_topic_ = "/camera_detect/object_camera_coordinates_results";
     const std::string debug_image_pub_topic_ = "/camera_detect/object_camera_coordinates_image";
