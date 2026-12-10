@@ -9,7 +9,7 @@
 #include <condition_variable>
 
 #include "base_detect_interface.h"
-#include <carpet_detect_msgs/ObjectCameraDetectResultArray.h>
+#include <robotai_detect_msgs/ObjectCameraDetectResultArray.h>
 
 #include <geometry_msgs/PoseWithCovarianceStamped.h>
 
@@ -40,7 +40,7 @@ private:
                            const std_msgs::Header &header);
     void convertToMsg(
         const ObjectCameraDetectResult &src,
-        carpet_detect_msgs::ObjectCameraDetectResult &dst);
+        robotai_detect_msgs::ObjectCameraDetectResult &dst);
 
     /* ============ ROS ============ */
     ros::NodeHandle nh_;

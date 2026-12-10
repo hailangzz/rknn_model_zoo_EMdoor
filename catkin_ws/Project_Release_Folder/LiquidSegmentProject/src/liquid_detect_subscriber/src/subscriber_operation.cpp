@@ -7,7 +7,7 @@
 
 // 将xyz数据点，写入到本地文件中
 void appendCoordsToFile(
-    carpet_detect_msgs::ObjectCameraDetectResult& dst,
+    liquid_detect_msgs::ObjectCameraDetectResult& dst,
     const std::string& file_path)
 {
     static std::mutex file_mutex;
@@ -53,7 +53,7 @@ BaseDetectNode::BaseDetectNode(ros::NodeHandle& nh)
       image_sub_ = nh_.subscribe( image_sub_topic_, 1, &BaseDetectNode::imageCallback, this);
 
       //  新增：发布检测结果
-      detect_result_pub_ = nh_.advertise<carpet_detect_msgs::ObjectCameraDetectResultArray>( detect_result_pub_topic_, 1);
+      detect_result_pub_ = nh_.advertise<liquid_detect_msgs::ObjectCameraDetectResultArray>( detect_result_pub_topic_, 1);
 
       // 新增：发布带检测框图像
       debug_image_pub_ = nh_.advertise<sensor_msgs::Image>(debug_image_pub_topic_, 1);
@@ -138,14 +138,14 @@ void BaseDetectNode::inferenceLoop()
         ROS_DEBUG("base_detect_infer finished");
 
         /* ---------- 构造 ROS 消息 ---------- */
-        carpet_detect_msgs::ObjectCameraDetectResultArray msg;
+        liquid_detect_msgs::ObjectCameraDetectResultArray msg;
         msg.header.stamp = ros::Time::now();
         msg.header.frame_id = camera_coordinate_system_flag_;   // 很重要
 
         for (const auto& r : camera_coordinates_results_)
             {
 
-                carpet_detect_msgs::ObjectCameraDetectResult one;
+                liquid_detect_msgs::ObjectCameraDetectResult one;
                 convertToMsg(r, one);
                 if(one.coords.size() < 11)  // 过滤边缘点过少的目标（根据经验，边缘点过少的目标，往往是误检或者异常值），如果一个目标的边缘点小于11个，则丢弃该目标。
                 {
@@ -271,7 +271,7 @@ void BaseDetectNode::publishDebugImage(const cv::Mat& img,const std::vector<Obje
 
 void BaseDetectNode::convertToMsg(
     const ObjectCameraDetectResult& src,
-    carpet_detect_msgs::ObjectCameraDetectResult& dst)
+    liquid_detect_msgs::ObjectCameraDetectResult& dst)
 {
     dst.prop = src.prop;
     dst.cls_id = src.cls_id;
@@ -280,7 +280,7 @@ void BaseDetectNode::convertToMsg(
 
     // // 1️⃣ 先写角点
     // for (const auto& c : src.coords) {
-    //     carpet_detect_msgs::CameraCoordinate pt;
+    //     liquid_detect_msgs::CameraCoordinate pt;
     //     pt.x = c.X;
     //     pt.y = c.Y;
     //     pt.z = c.Z;
@@ -289,7 +289,7 @@ void BaseDetectNode::convertToMsg(
 
     // 2️⃣ 再写边缘点
     for (const auto& c : src.add_edge_point_single_pixel_camera_coordinates) {
-        carpet_detect_msgs::CameraCoordinate pt;
+        liquid_detect_msgs::CameraCoordinate pt;
         pt.x = c.X;
         pt.y = c.Y;
         pt.z = c.Z;

@@ -5,7 +5,7 @@
 
 // 将xyz数据点，写入到本地文件中
 void appendCoordsToFile(
-    carpet_detect_msgs::ObjectCameraDetectResult& dst,
+    sample_collect_detect_msgs::ObjectCameraDetectResult& dst,
     const std::string& file_path)
 {
     std::ofstream ofs(file_path, std::ios::out | std::ios::app);
@@ -50,7 +50,7 @@ CarpetDetectNode::CarpetDetectNode(ros::NodeHandle& nh)
       image_sub_ = nh_.subscribe( image_sub_topic_, 1, &CarpetDetectNode::imageCallback, this);
 
       //  新增：发布检测结果
-      detect_result_pub_ = nh_.advertise<carpet_detect_msgs::ObjectCameraDetectResultArray>( detect_result_pub_topic_, 1);
+      detect_result_pub_ = nh_.advertise<sample_collect_detect_msgs::ObjectCameraDetectResultArray>( detect_result_pub_topic_, 1);
 
       // 新增：发布带检测框图像
       debug_image_pub_ = nh_.advertise<sensor_msgs::Image>(debug_image_pub_topic_, 1);
@@ -136,7 +136,7 @@ void CarpetDetectNode::inferenceLoop()
         ROS_DEBUG("carpet_detect_infer finished");
 
         /* ---------- 构造 ROS 消息 ---------- */
-        carpet_detect_msgs::ObjectCameraDetectResultArray msg;
+        sample_collect_detect_msgs::ObjectCameraDetectResultArray msg;
         msg.header.stamp = ros::Time::now();
         msg.header.frame_id = camera_coordinate_system_flag_;   // 很重要
 
@@ -159,7 +159,7 @@ void CarpetDetectNode::inferenceLoop()
                 //     ROS_INFO(" dst : [%2d] X=%.3f, Y=%.3f, Z=%.3f\n", i, p.X, p.Y, p.Z);
                 // }
 
-                carpet_detect_msgs::ObjectCameraDetectResult one;
+                sample_collect_detect_msgs::ObjectCameraDetectResult one;
                 convertToMsg(r, one);
                 msg.results.push_back(one);
             }
@@ -257,7 +257,7 @@ void CarpetDetectNode::publishDebugImage(const cv::Mat& img,const std::vector<Ob
 
 // void CarpetDetectNode::convertToMsg(
 //     const ObjectCameraDetectResult& src,
-//     carpet_detect_msgs::ObjectCameraDetectResult& dst)
+//     sample_collect_detect_msgs::ObjectCameraDetectResult& dst)
 // {
 //     dst.prop = src.prop;
 //     dst.cls_id = src.cls_id;
@@ -299,7 +299,7 @@ void CarpetDetectNode::publishDebugImage(const cv::Mat& img,const std::vector<Ob
 
 void CarpetDetectNode::convertToMsg(
     const ObjectCameraDetectResult& src,
-    carpet_detect_msgs::ObjectCameraDetectResult& dst)
+    sample_collect_detect_msgs::ObjectCameraDetectResult& dst)
 {
     dst.prop = src.prop;
     dst.cls_id = src.cls_id;

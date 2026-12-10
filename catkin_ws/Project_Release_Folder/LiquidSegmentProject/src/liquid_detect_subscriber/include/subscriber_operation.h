@@ -8,7 +8,7 @@
 #include <condition_variable>
 
 #include "base_detect_interface.h"
-#include <carpet_detect_msgs/ObjectCameraDetectResultArray.h>
+#include <liquid_detect_msgs/ObjectCameraDetectResultArray.h>
 
 class BaseDetectNode
 {
@@ -59,7 +59,7 @@ private:
     ros::Publisher detect_result_pub_;
     const std::string detect_result_pub_topic_ = "/camera_detect/object_camera_coordinates_results";
     // struct → msg 转换函数
-    void convertToMsg(const ObjectCameraDetectResult &src, carpet_detect_msgs::ObjectCameraDetectResult &dst);
+    void convertToMsg(const ObjectCameraDetectResult &src, liquid_detect_msgs::ObjectCameraDetectResult &dst);
 
     // 可视化图像发布器
     ros::Publisher debug_image_pub_;

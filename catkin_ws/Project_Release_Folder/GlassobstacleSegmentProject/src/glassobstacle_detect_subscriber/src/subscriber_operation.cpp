@@ -5,7 +5,7 @@
 
 // 将xyz数据点，写入到本地文件中
 void appendCoordsToFile(
-    carpet_detect_msgs::ObjectCameraDetectResult &dst,
+    glassobstacle_detect_msgs::ObjectCameraDetectResult &dst,
     const std::string &file_path)
 {
     std::ofstream ofs(file_path, std::ios::out | std::ios::app);
@@ -52,7 +52,7 @@ BaseDetectNode::BaseDetectNode(ros::NodeHandle &nh)
     pose_sub_ = nh_.subscribe(pose_sub_topic_, 1, &BaseDetectNode::poseCallback, this);
 
     //  新增：发布检测结果
-    detect_result_pub_ = nh_.advertise<carpet_detect_msgs::ObjectCameraDetectResultArray>(detect_result_pub_topic_, 1);
+    detect_result_pub_ = nh_.advertise<glassobstacle_detect_msgs::ObjectCameraDetectResultArray>(detect_result_pub_topic_, 1);
 
     // 新增：发布带检测框图像
     debug_image_pub_ = nh_.advertise<sensor_msgs::Image>(debug_image_pub_topic_, 1);
@@ -177,7 +177,7 @@ void BaseDetectNode::poseCallback(
 //         }
 
 //         /* ---------- 构造 ROS 消息 ---------- */
-//         carpet_detect_msgs::ObjectCameraDetectResultArray msg;
+//         glassobstacle_detect_msgs::ObjectCameraDetectResultArray msg;
 //         msg.header.stamp = ros::Time::now();
 //         msg.header.frame_id = camera_coordinate_system_flag_; // 很重要
 
@@ -199,7 +199,7 @@ void BaseDetectNode::poseCallback(
 //             //     ROS_INFO(" dst : [%2d] X=%.3f, Y=%.3f, Z=%.3f\n", i, p.X, p.Y, p.Z);
 //             // }
 
-//             carpet_detect_msgs::ObjectCameraDetectResult one;
+//             glassobstacle_detect_msgs::ObjectCameraDetectResult one;
 //             convertToMsg(r, one);
 //             msg.results.push_back(one);
 //         }
@@ -333,7 +333,7 @@ void BaseDetectNode::inferenceLoop()
          * 构造 ROS 消息
          * ===================================================== */
 
-        carpet_detect_msgs::ObjectCameraDetectResultArray msg;
+        glassobstacle_detect_msgs::ObjectCameraDetectResultArray msg;
 
         msg.header.stamp =
             ros::Time::now();
@@ -343,7 +343,7 @@ void BaseDetectNode::inferenceLoop()
 
         for (const auto &r : camera_coordinates_results_)
         {
-            carpet_detect_msgs::ObjectCameraDetectResult one;
+            glassobstacle_detect_msgs::ObjectCameraDetectResult one;
 
             convertToMsg(r, one);
 
@@ -469,7 +469,7 @@ void BaseDetectNode::publishDebugImage(const cv::Mat &img, const std::vector<Obj
 
 void BaseDetectNode::convertToMsg(
     const ObjectCameraDetectResult &src,
-    carpet_detect_msgs::ObjectCameraDetectResult &dst)
+    glassobstacle_detect_msgs::ObjectCameraDetectResult &dst)
 {
     dst.prop = src.prop;
     dst.cls_id = src.cls_id;
@@ -478,7 +478,7 @@ void BaseDetectNode::convertToMsg(
 
     // // 1️⃣ 先写角点
     // for (const auto& c : src.coords) {
-    //     carpet_detect_msgs::CameraCoordinate pt;
+    //     glassobstacle_detect_msgs::CameraCoordinate pt;
     //     pt.x = c.X;
     //     pt.y = c.Y;
     //     pt.z = c.Z;
@@ -488,7 +488,7 @@ void BaseDetectNode::convertToMsg(
     // 2️⃣ 再写边缘点
     for (const auto &c : src.add_edge_point_single_pixel_camera_coordinates)
     {
-        carpet_detect_msgs::CameraCoordinate pt;
+        glassobstacle_detect_msgs::CameraCoordinate pt;
         pt.x = c.X;
         pt.y = c.Y;
         pt.z = c.Z;
