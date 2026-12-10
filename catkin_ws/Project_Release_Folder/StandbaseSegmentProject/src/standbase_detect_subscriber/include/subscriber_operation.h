@@ -56,7 +56,7 @@ private:
 
     /* ============ 检测开关 ============ */
     bool infer_enable_;
-    const std::string infer_enable_param_ = "/task_manager/carpet_inspection_enable";
+    const std::string infer_enable_param_ = "/task_manager/AI/standbase_inspection_enable";
     std::thread rosparam_monitor_thread_;
 
     /* ============ 图像缓存 ============ */
