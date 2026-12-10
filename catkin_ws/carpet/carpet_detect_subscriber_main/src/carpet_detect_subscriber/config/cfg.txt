@@ -8,7 +8,7 @@ input_height=640
 
 score_threshold=0.7f
 
-//检测帧数阈值
+//检测帧数阈值（跨帧确认：命中+1/未命中-1，达到 ceil(N/2) 才对外输出，用于抑制闪帧误检）
 max_frame_threshold=3
 
 //地毯的类别ID，于建图配合，设定地毯目标的重要程度

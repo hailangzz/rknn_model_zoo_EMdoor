@@ -15,4 +15,6 @@ struct DetectContext
     CameraParameters *camera_params = nullptr;
     Debug *debuger = nullptr;
     visual_localization::PoseSampler *g_pose_sampler = nullptr;
+    // 跨帧稳定确认计数（配合 max_frame_threshold：命中+1 / 未命中-1）
+    int frame_confirm_counter = 0;
 };

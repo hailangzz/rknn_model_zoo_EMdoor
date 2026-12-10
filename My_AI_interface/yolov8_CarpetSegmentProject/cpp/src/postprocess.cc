@@ -21,6 +21,7 @@
 #include <string.h>
 #include <sys/time.h>
 
+#include <algorithm>
 #include <set>
 #include <vector>
 #define LABEL_NALE_TXT_PATH "./model/coco_80_labels_list.txt"
@@ -1502,6 +1503,13 @@ void extract_seg_mask_contours(
     cv::Mat bin_mask;
     cv::threshold(mask, bin_mask, 0, 255, cv::THRESH_BINARY);
 
+    // 形态学开运算：去掉散点噪点/细毛刺，再闭运算补小洞（地毯 mask 常见）
+    {
+        cv::Mat kernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(3, 3));
+        cv::morphologyEx(bin_mask, bin_mask, cv::MORPH_OPEN, kernel);
+        cv::morphologyEx(bin_mask, bin_mask, cv::MORPH_CLOSE, kernel);
+    }
+
     // -----------------------------
     // 2️⃣ 提取轮廓
     // -----------------------------
@@ -1809,65 +1817,68 @@ void filter_mask_contours(
     std::vector<std::vector<cv::Point>> &output_contours)      // 输出：过滤+平滑后的轮廓
 {
     output_contours.clear(); // 先清空输出
+    if (input_contours.empty())
+        return;
+
+    // 地毯场景阈值（相对线材更偏“块状区域”）
+    constexpr double kMinAreaPx = 400.0;       // 绝对面积下限（640输入下约 20x20）
+    constexpr double kMinRelToMax = 0.08;      // 相对最大轮廓面积：去掉碎裂小块
+    constexpr float kMaxAspect = 8.0f;         // 过细长多为边缘/误检条带
+    constexpr float kMinAspect = 0.125f;
+    constexpr double kMinPerimeter = 80.0;
+    constexpr float kMinFillRatio = 0.15f;     // 地毯应较实心；过低多为破碎 mask
+
+    double max_area = 0.0;
+    for (const auto &cnt : input_contours)
+        max_area = std::max(max_area, cv::contourArea(cnt));
+    if (max_area < kMinAreaPx)
+        return;
+
+    const double min_area = std::max(kMinAreaPx, max_area * kMinRelToMax);
 
     // 遍历每一个轮廓
     for (const auto &cnt : input_contours)
     {
         // -----------------------------
-        // 1️⃣ 面积过滤（最关键）
+        // 1️⃣ 面积过滤（绝对 + 相对最大块）
         // -----------------------------
-        // 作用：去除小噪点 / 小碎片（YOLOv8 seg常见问题）
         double area = cv::contourArea(cnt);
-        if (area < 200) // ⚠️ 可调参数：建议根据分辨率调 (100~1000)
+        if (area < min_area)
             continue;
 
         // -----------------------------
         // 2️⃣ 外接矩形 + 长宽比过滤
         // -----------------------------
-        // 获取最小外接矩形
         cv::Rect rect = cv::boundingRect(cnt);
+        if (rect.width <= 0 || rect.height <= 0)
+            continue;
 
-        // 长宽比 = 宽 / 高
-        float aspect_ratio = (float)rect.width / rect.height;
-
-        // 作用：过滤异常细长的区域（如边缘噪声、电线误检等）
-        if (aspect_ratio > 30.0 || aspect_ratio < 0.03)
+        float aspect_ratio = (float)rect.width / (float)rect.height;
+        if (aspect_ratio > kMaxAspect || aspect_ratio < kMinAspect)
             continue;
 
         // -----------------------------
         // 3️⃣ 周长过滤
         // -----------------------------
-        // 计算轮廓周长（闭合）
         double perimeter = cv::arcLength(cnt, true);
-
-        // 作用：进一步过滤过小或不规则轮廓
-        if (perimeter < 50) // ⚠️ 可调参数
+        if (perimeter < kMinPerimeter)
             continue;
 
         // -----------------------------
-        // 4️⃣ 填充率过滤（非常重要）
+        // 4️⃣ 填充率过滤
         // -----------------------------
-        // 填充率 = 实际面积 / 外接矩形面积
-        float fill_ratio = area / (rect.width * rect.height + 1e-5);
-
-        // 作用：
-        // - 过滤“很空”的区域（例如细线、噪声、破碎mask）
-        // - 对扫地机器人识别电线特别有效
-        if (fill_ratio < 0.05) // ⚠️ 可调参数（0.1~0.02）
+        float fill_ratio = (float)(area / (rect.width * rect.height + 1e-5));
+        if (fill_ratio < kMinFillRatio)
             continue;
 
         // -----------------------------
         // 5️⃣ 轮廓平滑（多边形逼近）
         // -----------------------------
-        // 作用：
-        // - 减少轮廓点数量
-        // - 提高稳定性（便于后续路径规划/避障）
         std::vector<cv::Point> approx;
-        cv::approxPolyDP(cnt, approx, 2.0, true); // 2.0 = 平滑精度（越大越平滑）
+        cv::approxPolyDP(cnt, approx, 2.0, true);
+        if (approx.size() < 3)
+            continue;
 
-        // -----------------------------
-        // 6️⃣ 保存结果
-        // -----------------------------
         output_contours.push_back(approx);
     }
 }
