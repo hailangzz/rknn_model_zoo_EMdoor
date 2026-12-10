@@ -17,4 +17,4 @@ done
 rosparam set /task_manager/wire_inspection_enable true
 
 # 5. 执行核心运行脚本
-exec ./install/lib/base_detect_subscriber/run.sh
+exec ./install/lib/wire_detect_subscriber/run.sh
