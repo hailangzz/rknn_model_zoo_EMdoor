@@ -4,10 +4,33 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <algorithm>
 #include "image_drawing.h"
 #include "map.h"
 
 static DetectContext g_ctx;
+
+// max_frame_threshold: 命中+1 / 未命中-1，达到 ceil(N/2) 才对外输出（抑制闪帧误检）
+static void applyFrameConfirmFilter(std::vector<ObjectCameraDetectResult> &results, DetectContext &ctx)
+{
+    const int max_f = std::max(1, ctx.config.max_frame_threshold);
+    const int need = (max_f + 1) / 2;
+
+    if (!results.empty())
+        ctx.frame_confirm_counter = std::min(ctx.frame_confirm_counter + 1, max_f);
+    else
+        ctx.frame_confirm_counter = std::max(ctx.frame_confirm_counter - 1, 0);
+
+    if (ctx.frame_confirm_counter < need)
+    {
+        if (!results.empty())
+        {
+            printf("[FrameConfirm] suppress: counter=%d need=%d (max_frame_threshold=%d)\n",
+                   ctx.frame_confirm_counter, need, max_f);
+        }
+        results.clear();
+    }
+}
 
 bool base_model_init(const char *config_path)
 {
@@ -313,6 +336,14 @@ bool real_detect_infer(
             contours,
             contours_filtered);
 
+        // mark 全部被滤掉：视为该框无效（避免空轮廓/噪点框进入控制）
+        if (contours_filtered.empty())
+        {
+            printf("[MarkFilter] drop det cls=%d prop=%.3f: no valid contours after filter\n",
+                   det->cls_id, det->prop);
+            continue;
+        }
+
         // ====================================================
         // 平滑轮廓
         // ====================================================
@@ -335,7 +366,7 @@ bool real_detect_infer(
         // ====================================================
 
         one.object_contours_mark_point =
-            contours_filtered;
+            contours_smoothed;
 
         memset(
             &det->camera_coordinates,
@@ -378,6 +409,9 @@ bool real_detect_infer(
             one,
             size);
     }
+
+    // 跨帧稳定确认（使用 cfg: max_frame_threshold）
+    applyFrameConfirmFilter(results, g_ctx);
 
     // ========================================================
     // Debug保存

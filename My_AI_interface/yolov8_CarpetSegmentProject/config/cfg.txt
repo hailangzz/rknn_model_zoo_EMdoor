@@ -3,12 +3,12 @@
 // 预测框置信度
 
 task_name=carpet_detect
-model_path=./model/carpet_f_seg_v10.rknn
+model_path=./model/carpet-seg_v001_date_20260928_yolov8s_p0.89-r0.90-map0.88_release-20260930.rknn
 input_width=640
 input_height=640
 score_threshold=0.5f
 
-//检测帧数阈值
+//检测帧数阈值（跨帧确认：命中+1/未命中-1，达到 ceil(N/2) 才对外输出，用于抑制闪帧误检）
 max_frame_threshold=3
 
 //BASE的类别ID，于建图配合，设定BASE目标的重要程度
@@ -45,7 +45,7 @@ save_debug_images_path=/home/robot/share/AI_Program/CarpetSegmentProject/images
 save_images_path_spatial_location_val=/home/robot/share/AI_Program/CarpetSegmentProject/spatial_location_val_images
 // true/false：是否开启样本/调试图片存储（运行时可热加载）
 is_save_debug_images=true
-fps_limit=3
+fps_limit=1
 
 // 是否由本 cfg 控制 rosparam /task_manager/carpet_inspection_enable
 // true=临时用 cfg 写入该参数；false=不写，完全跟随系统侧设置

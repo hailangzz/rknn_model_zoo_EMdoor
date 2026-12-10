@@ -55,7 +55,7 @@ BaseDetectNode::BaseDetectNode(ros::NodeHandle &nh)
     //  新增：发布检测结果
     detect_result_pub_ = nh_.advertise<wire_detect_msgs::ObjectCameraDetectResultArray>(detect_result_pub_topic_, 1);
 
-    // 新增：发布带检测框图像（软需求，可关）
+    // 新增：发布带检测框图像
     if (publish_debug_image_)
         debug_image_pub_ = nh_.advertise<sensor_msgs::Image>(debug_image_pub_topic_, 1);
 
@@ -327,7 +327,7 @@ void BaseDetectNode::inferenceLoop()
         detect_result_pub_.publish(msg);
         ROS_DEBUG("detect_result_pub_ published, size=%zu", msg.results.size());
 
-        // 发布绘图结果（软需求，可关）
+        // 发布绘图结果
         if (publish_debug_image_)
             publishDebugImage(img, camera_coordinates_results_, msg.header);
     }

@@ -1,8 +1,0 @@
-prefix=/home/chenkejing/RKNNProjects/rknn_model_zoo_EMdoor-develop_program/catkin_ws/Project_Release_Folder/UnifiedAiDetectWs/devel
-
-Name: wire_tracker_detect_msgs
-Description: Description of wire_tracker_detect_msgs
-Version: 0.0.1
-Cflags: -I/home/chenkejing/RKNNProjects/rknn_model_zoo_EMdoor-develop_program/catkin_ws/Project_Release_Folder/UnifiedAiDetectWs/devel/include
-Libs: -L${prefix}/lib 
-Requires: message_runtime std_msgs

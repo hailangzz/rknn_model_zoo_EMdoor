@@ -81,7 +81,7 @@ save_images_path_spatial_location_val=/home/robot/share/AI_Program/glassobstacle
 is_save_debug_images=true
 fps_limit=3
 
-// 是否由本 cfg 控制 rosparam /task_manager/glassobstacle_inspection_enable
+// 是否由本 cfg 控制 rosparam /task_manager/AI/glassobstacle_inspection_enable
 // true=临时用 cfg 写入该参数；false=不写，完全跟随系统侧设置
 glassobstacle_inspection_enable_ctrl_by_cfg=true
 // 巡检开关值（仅 ctrl_by_cfg=true 时写入 rosparam）

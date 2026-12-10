@@ -8,7 +8,7 @@ input_width=640
 input_height=640
 score_threshold=0.5f
 
-//检测帧数阈值
+//检测帧数阈值（跨帧确认：命中+1/未命中-1，达到 ceil(N/2) 才对外输出，用于抑制闪帧误检）
 max_frame_threshold=3
 
 //BASE的类别ID，于建图配合，设定BASE目标的重要程度
@@ -42,9 +42,9 @@ save_debug_images_path=/home/robot/share/AI_Program/CarpetSegmentProject/images
 save_images_path_spatial_location_val=/home/robot/share/AI_Program/CarpetSegmentProject/spatial_location_val_images
 // true/false：是否开启样本/调试图片存储（运行时可热加载）
 is_save_debug_images=true
-fps_limit=3
+fps_limit=1
 
-// 是否由本 cfg 控制 rosparam /task_manager/carpet_inspection_enable
+// 是否由本 cfg 控制 rosparam /task_manager/AI/carpet_inspection_enable
 // true=临时用 cfg 写入该参数；false=不写，完全跟随系统侧设置
 carpet_inspection_enable_ctrl_by_cfg=true
 // 巡检开关值（仅 ctrl_by_cfg=true 时写入 rosparam）
