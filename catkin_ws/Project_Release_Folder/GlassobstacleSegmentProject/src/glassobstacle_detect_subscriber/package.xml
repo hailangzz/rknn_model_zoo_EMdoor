@@ -1,7 +1,7 @@
 <package format="2">
   <name>glassobstacle_detect_subscriber</name>
   <version>0.0.1</version>
-  <description>The glassobstacle_detect_subscriber package</description>
+  <description>The ai_detect_subscriber package</description>
 
   <maintainer email="you@example.com">Your Name</maintainer>
   <license>MIT</license>

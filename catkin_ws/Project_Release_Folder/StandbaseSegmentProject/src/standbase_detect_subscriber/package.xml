@@ -1,7 +1,7 @@
 <package format="2">
   <name>standbase_detect_subscriber</name>
   <version>0.0.1</version>
-  <description>The standbase_detect_subscriber package</description>
+  <description>The carpet_detect_subscriber package</description>
 
   <maintainer email="you@example.com">Your Name</maintainer>
   <license>MIT</license>
