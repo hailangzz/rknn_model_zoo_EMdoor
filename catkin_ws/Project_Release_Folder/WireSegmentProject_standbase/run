@@ -1,0 +1,91 @@
+
+
+#  在终端依次运行以下命令：
+
+
+    cd ~/share/WireSegmentProject
+
+    source /opt/ros/noetic/setup.bash
+    catkin_make install
+    
+    sudo cp ai_debug.service /etc/systemd/system/ai_debug.service
+
+
+    
+    sudo systemctl daemon-reload
+    
+
+    sudo systemctl enable ai_debug.service
+    
+    sudo systemctl start ai_debug.service
+
+
+
+    
+    sudo systemctl status ai_debug.service
+
+
+···················································································
+
+  由于使用了独立 socket，以后不能再使用普通的：
+  tmux ls
+
+
+  查看 ai_debug。
+
+  需要使用：
+  tmux -L ai_debug ls
+
+
+  进入 ai_debug：
+  tmux -L ai_debug attach -t ai_debug
+
+
+  查看机器人原有 tmux：
+  tmux ls
+
+
+  两者互不干扰。
+  操作	命令
+  查看机器人默认： tmux	tmux ls
+  查看ai_debug： 	tmux -L ai_debug ls
+  进入ai_debug： 	tmux -L ai_debug attach -t ai_debug
+  停止ai_debug：  服务	sudo systemctl stop ai_debug.service
+  禁止开机启动：	sudo systemctl disable ai_debug.service
+
+
+
+················································································
+
+# # 测试AI节点
+
+#   # 进入窗体
+#   tmux attach -t ai_debug
+
+# 	# 找到节点
+# 	pgrep -af main_wire_detect_subscriber_node
+	
+# 	# 杀死节点
+# 	pkill -f main_wire_detect_subscriber_node
+
+
+
+# # 1. 重新加载 systemd 配置
+# sudo systemctl daemon-reload
+
+# # 2. 开启开机自启动
+# sudo systemctl enable ai_debug.service
+
+# # 3. 启动服务进行测试
+# sudo systemctl start ai_debug.service
+
+# # 4. 检查服务运行状态（应显示 active (running)）
+# sudo systemctl status ai_debug.service
+
+# # 5.关闭服务
+# sudo systemctl stop ai_debug.service
+
+# # 6. 禁止重启
+# sudo systemctl disable ai_debug.service
+
+

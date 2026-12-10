@@ -12,6 +12,8 @@ score_threshold=0.5f
 max_frame_threshold=3
 
 //BASE的类别ID，于建图配合，设定BASE目标的重要程度
+// 229：感知调试id（调试使用，不影响设备运动控制）
+// 60:地毯检测、201：线材检测、221：液体检测、
 BASE_AREA=229
 
 //相机坐标系：远端Z轴比例缩放
@@ -38,13 +40,14 @@ camera_D_7=0.024653
 
 //debug配置管理
 debug_score_threshold=0.3f
+//save_debug_images_path=/home/robot/zhangzhuo/catkin_ws/CarpetSegmentProject/images
 save_debug_images_path=/home/robot/share/AI_Program/CarpetSegmentProject/images
 save_images_path_spatial_location_val=/home/robot/share/AI_Program/CarpetSegmentProject/spatial_location_val_images
 // true/false：是否开启样本/调试图片存储（运行时可热加载）
 is_save_debug_images=true
 fps_limit=1
 
-// 是否由本 cfg 控制 rosparam /task_manager/AI/carpet_inspection_enable
+// 是否由本 cfg 控制 rosparam /task_manager/carpet_inspection_enable
 // true=临时用 cfg 写入该参数；false=不写，完全跟随系统侧设置
 carpet_inspection_enable_ctrl_by_cfg=true
 // 巡检开关值（仅 ctrl_by_cfg=true 时写入 rosparam）

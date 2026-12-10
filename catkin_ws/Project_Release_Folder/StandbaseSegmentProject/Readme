@@ -1,6 +1,6 @@
 项目安装、启动方法
 
-1、进入CarpetDetectProject目录；
+1、进入StandbaseDetectProject目录；
 
 2、source /opt/ros/noetic/setup.bash
 
