@@ -1,3 +1,4 @@
+#include "debug.h"
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -20,6 +21,11 @@ bool base_model_init(const char *config_path)
     std::string config_file_path(config_path);
     g_ctx.config_path = config_file_path;
     g_ctx.config = readConfig(config_file_path);
+    if (g_ctx.config.model_path.empty())
+    {
+        printf("config load failed or model_path empty: %s\n", config_path);
+        return false;
+    }
     init_post_process();
 
     g_ctx.detector = new Detector(g_ctx.config);
@@ -335,12 +341,12 @@ bool real_detect_infer(
                 det->box,
                 g_ctx.config.bottom_line_fit_sample_num,
                 bottom_line);
-            printf("[glass] box%d: fallback bbox bottom line, pts=%zu prop=%.3f\n",
+            AI_DETECT_LOG("[glass] box%d: fallback bbox bottom line, pts=%zu prop=%.3f\n",
                    i, bottom_line.size(), det->prop);
         }
         if (bottom_line.size() < 2)
         {
-            printf("[filter] reject: empty bottom line, prop=%.3f\n", det->prop);
+            AI_DETECT_LOG("[filter] reject: empty bottom line, prop=%.3f\n", det->prop);
             continue;
         }
 
@@ -356,7 +362,7 @@ bool real_detect_infer(
             &jump_px);
         if (!temporal_ok)
         {
-            printf("[filter] reject: bottom-line temporal flyer jump=%.1fpx prop=%.3f\n",
+            AI_DETECT_LOG("[filter] reject: bottom-line temporal flyer jump=%.1fpx prop=%.3f\n",
                    jump_px, det->prop);
             continue;
         }
@@ -385,7 +391,7 @@ bool real_detect_infer(
         ObjectSize3D size{};
         const float width =
             calcObjectSizeByAverage(one, size) ? size.width : -1.0f;
-        printf("[glass] bottom-line cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f jump=%.1fpx\n",
+        AI_DETECT_LOG("[glass] bottom-line cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f jump=%.1fpx\n",
                one.object_contours_mark_point.empty()
                    ? 0
                    : one.object_contours_mark_point[0].size(),
@@ -417,7 +423,7 @@ bool real_detect_infer(
         if (g_ctx.bottom_line_track.miss_frames >=
             std::max(1, g_ctx.config.bottom_line_temporal_reset_miss))
         {
-            printf("[glass] bottom-line track reset after miss=%d\n",
+            AI_DETECT_LOG("[glass] bottom-line track reset after miss=%d\n",
                    g_ctx.bottom_line_track.miss_frames);
             g_ctx.bottom_line_track = BottomLineTemporalState{};
         }
@@ -467,7 +473,7 @@ bool real_detect_infer(
     // Debug输出
     // ========================================================
 
-    printf("od_results.count: %d, kept: %zu\n",
+    AI_DETECT_LOG("od_results.count: %d, kept: %zu\n",
            od_results.count,
            results.size());
 
@@ -478,7 +484,7 @@ bool real_detect_infer(
         const float nearest = getNearestDetectDistance(results[i]);
         ObjectSize3D size{};
         const float width = calcObjectSizeByAverage(results[i], size) ? size.width : -1.0f;
-        printf("det.cls_id:%d, det.prop:%f, nearest:%.3fm, width:%.3fm\n",
+        AI_DETECT_LOG("det.cls_id:%d, det.prop:%f, nearest:%.3fm, width:%.3fm\n",
                results[i].cls_id,
                results[i].prop,
                nearest,
@@ -526,6 +532,13 @@ bool base_detect_infer(
     const Eigen::Vector3d &position,
     const Eigen::Quaterniond &q)
 {
+    // base_detect_infer guard: avoid null deref before init
+    if (!g_ctx.initialized || !g_ctx.g_pose_sampler || !g_ctx.debuger)
+    {
+        results.clear();
+        return false;
+    }
+
     // ========================================================
     // 判断是否需要保存/推理
     // ========================================================
@@ -539,7 +552,7 @@ bool base_detect_infer(
     {
         g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_debug_images_path);
 
-        printf("skip infer, duplicated pose area\n");
+        AI_DETECT_LOG("skip infer, duplicated pose area\n");
     }
     // 当空间位置状态，符合图像存储条件时；
     else
@@ -550,7 +563,7 @@ bool base_detect_infer(
     // ========================================================
     // 调用原始推理
     // ========================================================
-    printf("Calling real_detect_infer\n");
+    AI_DETECT_LOG("Calling real_detect_infer\n");
     return real_detect_infer(
         img,
         results);

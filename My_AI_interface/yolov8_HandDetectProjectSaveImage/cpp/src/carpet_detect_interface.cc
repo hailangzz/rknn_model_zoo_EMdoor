@@ -1,3 +1,4 @@
+#include "debug.h"
 #include "carpet_detect_interface.h"
 #include "detect_context.h"
 
@@ -22,7 +23,7 @@ bool carpet_model_init(const char *config_path)
 {
     if (g_ctx.initialized)
     {
-        printf("carpet model already initialized");
+        printf("carpet model already initialized\n");
         return true;
     }
     std::string config_file_path(config_path);
@@ -35,7 +36,7 @@ bool carpet_model_init(const char *config_path)
 
     g_ctx.initialized = true;
 
-    printf("carpet_model_init success");
+    printf("carpet_model_init success\n");
     return true;
 }
 
@@ -169,7 +170,7 @@ bool carpet_detect_infer(const cv::Mat &img,
         return false;
     }
 
-    printf("inference success, detect count=%d\n",
+    AI_DETECT_LOG("inference success, detect count=%d\n",
            od_results.count);
 
     // ================= 后处理 =================
@@ -296,5 +297,5 @@ void carpet_model_release()
 
     g_ctx.initialized = false;
 
-    printf("carpet_model_release finished");
+    printf("carpet_model_release finished\n");
 }

@@ -1,3 +1,4 @@
+#include "debug.h"
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -19,6 +20,11 @@ bool base_model_init(const char *config_path)
     }
     std::string config_file_path(config_path);
     g_ctx.config = readConfig(config_file_path);
+    if (g_ctx.config.model_path.empty())
+    {
+        printf("config load failed or model_path empty: %s\n", config_path);
+        return false;
+    }
     init_post_process();
 
     g_ctx.detector = new Detector(g_ctx.config);
@@ -218,9 +224,9 @@ bool real_detect_infer(
         object_segment_result *seg =
             &od_results.results_seg[i];
 
-        if (!seg)
+        if (!seg->seg_mask)
         {
-            printf("seg ptr invalid!\n");
+            AI_DETECT_LOG("seg mask invalid, skip\n");
             continue;
         }
 
@@ -250,6 +256,12 @@ bool real_detect_infer(
             contours,
             contours_filtered);
 
+        if (contours_filtered.empty())
+        {
+            AI_DETECT_LOG("[MarkFilter] drop: no valid contours after filter\n");
+            continue;
+        }
+
         // ====================================================
         // 平滑轮廓
         // ====================================================
@@ -272,7 +284,7 @@ bool real_detect_infer(
         // ====================================================
 
         one.object_contours_mark_point =
-            contours_filtered;
+            contours_smoothed;
 
         memset(
             &det->camera_coordinates,
@@ -368,14 +380,14 @@ bool real_detect_infer(
     // Debug输出
     // ========================================================
 
-    printf("od_results.count: %d, kept: %zu, box_max_prop: %.3f\n",
+    AI_DETECT_LOG("od_results.count: %d, kept: %zu, box_max_prop: %.3f\n",
            od_results.count,
            results.size(),
            box_max_prop);
 
     for (int c = 0; c < num_cls; ++c)
     {
-        printf("class[%d] %s max_score=%.3f app_id=%d\n",
+        AI_DETECT_LOG("class[%d] %s max_score=%.3f app_id=%d\n",
                c,
                getModelClassName(c, g_ctx.config).c_str(),
                class_max_scores[static_cast<size_t>(c)],
@@ -386,7 +398,7 @@ bool real_detect_infer(
          i < results.size();
          i++)
     {
-        printf("det.app_cls_id:%d, det.prop:%f\n",
+        AI_DETECT_LOG("det.app_cls_id:%d, det.prop:%f\n",
                results[i].cls_id,
                results[i].prop);
     }
@@ -431,6 +443,13 @@ bool base_detect_infer(
     const Eigen::Vector3d &position,
     const Eigen::Quaterniond &q)
 {
+    // base_detect_infer guard: avoid null deref before init
+    if (!g_ctx.initialized || !g_ctx.g_pose_sampler || !g_ctx.debuger)
+    {
+        results.clear();
+        return false;
+    }
+
     // ========================================================
     // 判断是否需要保存/推理
     // ========================================================
@@ -444,7 +463,7 @@ bool base_detect_infer(
     {
         g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_debug_images_path);
 
-        printf("skip infer, duplicated pose area\n");
+        AI_DETECT_LOG("skip infer, duplicated pose area\n");
     }
     // 当空间位置状态，符合图像存储条件时；
     else
@@ -455,7 +474,7 @@ bool base_detect_infer(
     // ========================================================
     // 调用原始推理
     // ========================================================
-    printf("Calling real_detect_infer\n");
+    AI_DETECT_LOG("Calling real_detect_infer\n");
     return real_detect_infer(
         img,
         results);

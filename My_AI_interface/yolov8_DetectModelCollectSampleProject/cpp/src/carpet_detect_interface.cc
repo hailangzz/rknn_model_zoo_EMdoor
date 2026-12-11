@@ -23,7 +23,7 @@ inline float estimateDistance(float x)
 bool carpet_model_init(const char* config_path)
 {
     if (g_ctx.initialized) {
-        printf("carpet model already initialized");
+        printf("carpet model already initialized\n");
         return true;
     }
     std::string config_file_path(config_path);
@@ -36,7 +36,7 @@ bool carpet_model_init(const char* config_path)
 
     g_ctx.initialized = true;
 
-    printf("carpet_model_init success");
+    printf("carpet_model_init success\n");
     return true;
 }
 
@@ -148,7 +148,7 @@ bool carpet_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResul
         one.target_box.right  = det->box.right;
 
         // ===== 新增：edge 目标框，边界线处 采样点 =====
-        
+
         for (int index = 0; index < 20; ++index) {
             const auto& src = det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates[index];
 
@@ -164,8 +164,8 @@ bool carpet_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResul
 
         }
 
-        
-        results.push_back(one); 
+
+        results.push_back(one);
 
         ObjectSize3D size;
         if (calcObjectSizeByAverage(one, size)) {
@@ -290,6 +290,6 @@ void carpet_model_release()
 
     g_ctx.initialized = false;
 
-    printf("carpet_model_release finished");
+    printf("carpet_model_release finished\n");
 }
 

@@ -1,3 +1,4 @@
+#include "debug.h"
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -18,7 +19,7 @@ bool base_model_init(const char *config_path)
 
     if (g_ctx.initialized)
     {
-        printf("carpet model already initialized\n");
+        printf("liquid model already initialized\n");
         return true;
     }
 
@@ -26,6 +27,11 @@ bool base_model_init(const char *config_path)
     {
         std::string config_file_path(config_path);
         g_ctx.config = readConfig(config_file_path);
+        if (g_ctx.config.model_path.empty())
+        {
+            printf("config load failed or model_path empty: %s\n", config_path);
+            return false;
+        }
 
         init_post_process();
 
@@ -35,12 +41,20 @@ bool base_model_init(const char *config_path)
 
         g_ctx.initialized = true;
 
-        printf("carpet_model_init success\n");
+        printf("liquid_model_init success\n");
         return true;
     }
     catch (...)
     {
         printf("model init failed\n");
+        deinit_post_process();
+        delete g_ctx.detector;
+        delete g_ctx.camera_params;
+        delete g_ctx.debuger;
+        g_ctx.detector = nullptr;
+        g_ctx.camera_params = nullptr;
+        g_ctx.debuger = nullptr;
+        g_ctx.initialized = false;
         return false;
     }
 }
@@ -52,7 +66,7 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
 
     results.clear();
 
-    if (!g_ctx.initialized || img.empty())
+    if (!g_ctx.initialized || !g_ctx.detector || !g_ctx.camera_params || img.empty())
     {
         printf("model not initialized or empty image\n");
         return false;
@@ -152,6 +166,11 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
 
         filter_mask_contours(contours_mark_point, contours_mark_point_filtered);
 
+        if (contours_mark_point_filtered.empty())
+        {
+            continue;
+        }
+
         contours_mark_point_smoothed.resize(contours_mark_point_filtered.size());
         for (size_t j = 0; j < contours_mark_point_filtered.size(); j++)
         {
@@ -159,11 +178,11 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
                           contours_mark_point_smoothed[j]);
         }
 
-        one.object_contours_mark_point = contours_mark_point_filtered;
+        one.object_contours_mark_point = contours_mark_point_smoothed;
 
         memset(&det->camera_coordinates, 0, sizeof(box_camera_coordinates));
 
-        g_ctx.camera_params->ObjectboxToCameraXYZ(det, contours_mark_point_filtered);
+        g_ctx.camera_params->ObjectboxToCameraXYZ(det, contours_mark_point_smoothed);
 
         fillCameraDetectResult(det, one, g_ctx.config);
 
@@ -182,12 +201,12 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
     }
 
     // ================= Debug 输出 =================
-    printf("od_results.count: %d\n", od_results.count);
+    AI_DETECT_LOG("od_results.count: %d\n", od_results.count);
 
     for (size_t i = 0; i < results.size(); i++)
     {
         const auto &det = results[i];
-        printf("det.cls_id:%d, det.prop:%f\n", det.cls_id, det.prop);
+        AI_DETECT_LOG("det.cls_id:%d, det.prop:%f\n", det.cls_id, det.prop);
     }
 
     // ================= 安全释放 seg_mask =================
@@ -220,10 +239,12 @@ void base_model_release()
 
     delete g_ctx.detector;
     delete g_ctx.camera_params;
+    delete g_ctx.debuger;
 
     g_ctx.detector = nullptr;
     g_ctx.camera_params = nullptr;
+    g_ctx.debuger = nullptr;
     g_ctx.initialized = false;
 
-    printf("carpet_model_release finished\n");
+    printf("liquid_model_release finished\n");
 }

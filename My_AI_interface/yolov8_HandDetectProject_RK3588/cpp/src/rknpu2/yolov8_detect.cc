@@ -1,6 +1,17 @@
 #include "yolov8_detect.h"
 
 
+
+// rknn_cleanup_on_init_fail: destroy ctx after successful rknn_init on later failure
+static inline void rknn_cleanup_on_init_fail(rknn_context *ctx)
+{
+    if (ctx && *ctx)
+    {
+        rknn_destroy(*ctx);
+        *ctx = 0;
+    }
+}
+
 ConfigInfo readConfig(const std::string& filename) {
     ConfigInfo cfg_values;
 
@@ -43,16 +54,16 @@ ConfigInfo readConfig(const std::string& filename) {
     cfg_values.model_path = base_path + config["model_path"];
     cfg_values.labels_info  = base_path + config["labels_info"];
 
-    // cfg_values.model_path  = config["model_path"].c_str(); 
-    // cfg_values.labels_info  = config["labels_info"].c_str(); 
+    // cfg_values.model_path  = config["model_path"].c_str();
+    // cfg_values.labels_info  = config["labels_info"].c_str();
 
-    cfg_values.input_width  = std::stoi(config["input_width"]);  
-    cfg_values.input_height  = std::stoi(config["input_height"]);  
-    
+    cfg_values.input_width  = std::stoi(config["input_width"]);
+    cfg_values.input_height  = std::stoi(config["input_height"]);
+
     cfg_values.score_threshold = std::stof(config["score_threshold"]); // 输入图片尺寸
     cfg_values.max_frame_threshold = std::stoi(config["max_frame_threshold"]);
     cfg_values.debug_nv21_image_saver = config.at("debug_nv21_image_saver");
-    
+
     cfg_values.top_center_x = std::stoi(config["top_center_x"]);
     cfg_values.top_center_y  = std::stoi(config["top_center_y"]);
     cfg_values.top_axes_w  = std::stoi(config["top_axes_w"]);
@@ -61,7 +72,7 @@ ConfigInfo readConfig(const std::string& filename) {
     cfg_values.bottom_center_y  = std::stoi(config["bottom_center_y"]);
     cfg_values.bottom_axes_w  = std::stoi(config["bottom_axes_w"]);
     cfg_values.bottom_axes_h  = std::stoi(config["bottom_axes_h"]);
-    
+
     cfg_values.target_effective_area_iou_thread = std::stof(config["target_effective_area_iou_thread"]);
     cfg_values.target_bbox_center_box_area_threshold = std::stof(config["target_bbox_center_box_area_threshold"]);
     cfg_values.max_detect_duration_s  = std::stof(config["max_detect_duration_s"]);
@@ -100,14 +111,14 @@ Detector::~Detector() {
     }
     // if (src_image_.virt_addr != NULL)
     // {
-    //     #if defined(RV1106_1103) 
-    //             dma_buf_free(rknn_app_ctx_.img_dma_buf.size, &rknn_app_ctx_.img_dma_buf.dma_buf_fd, 
+    //     #if defined(RV1106_1103)
+    //             dma_buf_free(rknn_app_ctx_.img_dma_buf.size, &rknn_app_ctx_.img_dma_buf.dma_buf_fd,
     //                     rknn_app_ctx_.img_dma_buf.dma_buf_virt_addr);
     //     #else
     //             free(src_image_.virt_addr);
     //     #endif
     // }
-    
+
 }
 
 void Detector::dump_tensor_attr(rknn_tensor_attr *attr)
@@ -193,6 +204,7 @@ int Detector::init_yolov8_model(const char *model_path)
     if (ret != RKNN_SUCC)
     {
         printf("rknn_query fail! ret=%d\n", ret);
+        rknn_cleanup_on_init_fail(&ctx_);
         return -1;
     }
     printf("model input num: %d, output num: %d\n", io_num.n_input, io_num.n_output);
@@ -208,7 +220,8 @@ int Detector::init_yolov8_model(const char *model_path)
         if (ret != RKNN_SUCC)
         {
             printf("rknn_query fail! ret=%d\n", ret);
-            return -1;
+            rknn_cleanup_on_init_fail(&ctx_);
+        return -1;
         }
         // dump_tensor_attr(&(input_attrs[i]));
     }
@@ -224,7 +237,8 @@ int Detector::init_yolov8_model(const char *model_path)
         if (ret != RKNN_SUCC)
         {
             printf("rknn_query fail! ret=%d\n", ret);
-            return -1;
+            rknn_cleanup_on_init_fail(&ctx_);
+        return -1;
         }
         // dump_tensor_attr(&(output_attrs[i]));  //输出推理结果
     }

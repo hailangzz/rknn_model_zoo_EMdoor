@@ -1,3 +1,4 @@
+#include "debug.h"
 // Copyright (c) 2021 by Rockchip Electronics Co., Ltd. All Rights Reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -836,7 +837,7 @@ static int process_fp32(rknn_output *all_input, int input_id, int grid_h, int gr
 //                 model_in_height, model_in_width, cropped_height, cropped_width, ori_in_height, ori_in_width, y_pad, x_pad);
 
 //     od_results->results_seg[0].seg_mask = real_seg_mask;
- 
+
 
 //     free(all_mask_in_one);
 //     free(cropped_seg_mask);
@@ -880,7 +881,7 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
     std::vector<float> filterBoxes;
     std::vector<float> objProbs;
     std::vector<int> classId;
-    
+
     std::vector<float> filterSegments;
     // float proto[PROTO_CHANNEL * PROTO_HEIGHT * PROTO_WEIGHT];
     int proto_size = PROTO_CHANNEL * PROTO_HEIGHT * PROTO_WEIGHT;
@@ -901,7 +902,7 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
     int stride = 0;
     int grid_h = 0;
     int grid_w = 0;
-    
+
     memset(od_results, 0, sizeof(object_detect_result_list));
 
     int dfl_len = app_ctx->output_attrs[0].dims[1] / 4;
@@ -1013,7 +1014,7 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
     uint8_t *matmul_out = (uint8_t *)malloc(boxes_num * PROTO_HEIGHT * PROTO_WEIGHT * sizeof(uint8_t));
     matmul_by_cpu_uint8(filterSegments_by_nms, proto, matmul_out, boxes_num, PROTO_CHANNEL, PROTO_HEIGHT * PROTO_WEIGHT);
     resize_by_opencv_uint8(matmul_out, PROTO_WEIGHT, PROTO_HEIGHT, boxes_num, seg_mask, model_in_width, model_in_height);
-    
+
 
     free(matmul_out);
 #endif
@@ -1055,7 +1056,7 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
 
     for (int i = 0; i < app_ctx->io_num.n_output; i++)
     {
-        printf("[OUT %d] dims = [", i);
+        AI_SEG_MASK_PRINTF("[OUT %d] dims = [", i);
 
         for (int j = 0; j < app_ctx->output_attrs[i].n_dims; j++)
         {
@@ -1072,17 +1073,17 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
     // ---------------------------
     for (int i = 0; i < boxes_num; i++)
     {
-        printf("\n========== [MASK DEBUG] object %d ==========\n", i);
+        AI_SEG_MASK_PRINTF("\n========== [MASK DEBUG] object %d ==========\n", i);
 
         // 👉 打印 box（模型坐标）
-        printf("model box: [%.2f, %.2f, %.2f, %.2f]\n",
+        AI_SEG_MASK_PRINTF("model box: [%.2f, %.2f, %.2f, %.2f]\n",
             filterBoxes_by_nms[i * 4 + 0],
             filterBoxes_by_nms[i * 4 + 1],
             filterBoxes_by_nms[i * 4 + 2],
             filterBoxes_by_nms[i * 4 + 3]);
 
         // 👉 打印原图 box
-        printf("orig box:  [%d, %d, %d, %d]\n",
+        AI_SEG_MASK_PRINTF("orig box:  [%d, %d, %d, %d]\n",
             od_results->results[i].box.left,
             od_results->results[i].box.top,
             od_results->results[i].box.right,
@@ -1111,12 +1112,12 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
             if (single_mask[p] > 0)
                 non_zero++;
         }
-        printf("single_mask non-zero pixels: %d\n", non_zero);
+        AI_SEG_MASK_PRINTF("single_mask non-zero pixels: %d\n", non_zero);
 
         // ---------------------------
         // letterbox 参数打印
         // ---------------------------
-        printf("letterbox: x_pad=%d, y_pad=%d, scale=%.4f\n",
+        AI_SEG_MASK_PRINTF("letterbox: x_pad=%d, y_pad=%d, scale=%.4f\n",
             letter_box->x_pad,
             letter_box->y_pad,
             letter_box->scale);
@@ -1124,12 +1125,12 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
         int cropped_height = model_in_height - letter_box->y_pad * 2;
         int cropped_width  = model_in_width  - letter_box->x_pad * 2;
 
-        printf("cropped size: %d x %d\n", cropped_width, cropped_height);
+        AI_SEG_MASK_PRINTF("cropped size: %d x %d\n", cropped_width, cropped_height);
 
         int ori_in_height = app_ctx->input_image_height;
         int ori_in_width  = app_ctx->input_image_width;
 
-        printf("original image size: %d x %d\n", ori_in_width, ori_in_height);
+        AI_SEG_MASK_PRINTF("original image size: %d x %d\n", ori_in_width, ori_in_height);
 
         uint8_t *cropped_seg_mask = (uint8_t *)malloc(cropped_height * cropped_width);
         uint8_t *real_seg_mask    = (uint8_t *)malloc(ori_in_height * ori_in_width);
@@ -1150,7 +1151,7 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
             if (real_seg_mask[p] > 0)
                 final_non_zero++;
         }
-        printf("final_mask non-zero pixels: %d\n", final_non_zero);
+        AI_SEG_MASK_PRINTF("final_mask non-zero pixels: %d\n", final_non_zero);
 
         // 👉 打印 mask 边界（粗略检测是否偏移）
         int min_x = ori_in_width, min_y = ori_in_height;
@@ -1170,7 +1171,7 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
             }
         }
 
-        printf("mask bbox in original image: [%d, %d, %d, %d]\n",
+        AI_SEG_MASK_PRINTF("mask bbox in original image: [%d, %d, %d, %d]\n",
             min_x, min_y, max_x, max_y);
 
         od_results->results_seg[i].seg_mask = real_seg_mask;
@@ -1538,7 +1539,7 @@ void extract_seg_mask_contours(
     for (const auto& cnt : out_contours) {
         total_points += static_cast<int>(cnt.size());
     }
-    printf("extract_seg_mask_contours: total contours = %zu, total points = %d\n",
+    AI_SEG_MASK_PRINTF("extract_seg_mask_contours: total contours = %zu, total points = %d\n",
            out_contours.size(), total_points);
 
     // -----------------------------
@@ -1633,7 +1634,7 @@ void fillCameraDetectResult(
     one.target_box.bottom = det->box.bottom;
     one.target_box.left   = det->box.left;
     one.target_box.right  = det->box.right;
-    
+
     // printf("det->box.top = %d\n", det->box.top);
     // printf("det->box.bottom = %d\n", det->box.bottom);
     // printf("det->box.left = %d\n", det->box.left);
@@ -1653,7 +1654,7 @@ void fillCameraDetectResult(
         det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates;
 
     if (edge_num <= 0 || edge_src == nullptr) {
-        printf("No edge points for this object (edge_num = %d)\n", edge_num);
+        AI_SEG_MASK_PRINTF("No edge points for this object (edge_num = %d)\n", edge_num);
         return;
     }
 
@@ -1667,7 +1668,7 @@ void fillCameraDetectResult(
         one.add_edge_point_single_pixel_camera_coordinates[i].Z =
             estimateDistance(src.Z, config);
     }
-    printf("edge_num = %d\n", edge_num);    
+    AI_SEG_MASK_PRINTF("edge_num = %d\n", edge_num);
 }
 
 /*
@@ -1789,7 +1790,7 @@ void filter_mask_contours(
 
         // 普通物体：正常平滑
         cv::approxPolyDP(cnt, approx, 2.0, true);
-        
+
         // -----------------------------
         // 7️⃣ 防止点太少（避免异常）
         // -----------------------------

@@ -1,3 +1,16 @@
+
+#ifndef AI_DETECT_VERBOSE
+#define AI_DETECT_LOG(...) ((void)0)
+#else
+#define AI_DETECT_LOG(...) printf(__VA_ARGS__)
+#endif
+
+#ifndef AI_SEG_MASK_DEBUG
+#define AI_SEG_MASK_PRINTF(...) ((void)0)
+#else
+#define AI_SEG_MASK_PRINTF(...) printf(__VA_ARGS__)
+#endif
+
 // Copyright (c) 2021 by Rockchip Electronics Co., Ltd. All Rights Reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -795,7 +808,7 @@ static int process_fp32(rknn_output *all_input, int input_id, int grid_h, int gr
 //                 model_in_height, model_in_width, cropped_height, cropped_width, ori_in_height, ori_in_width, y_pad, x_pad);
 
 //     od_results->results_seg[0].seg_mask = real_seg_mask;
- 
+
 
 //     free(all_mask_in_one);
 //     free(cropped_seg_mask);
@@ -825,7 +838,7 @@ int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t 
         return -1;
     }
     memset(proto, 0, proto_size * sizeof(float));
-    
+
     std::vector<float> filterSegments_by_nms;
 
     int model_in_width = app_ctx->model_width;
@@ -1341,7 +1354,7 @@ void extract_seg_mask_contours(
     for (const auto& cnt : out_contours) {
         total_points += static_cast<int>(cnt.size());
     }
-    printf("extract_seg_mask_contours: total contours = %zu, total points = %d\n",
+    AI_SEG_MASK_PRINTF("extract_seg_mask_contours: total contours = %zu, total points = %d\n",
            out_contours.size(), total_points);
 
     // -----------------------------
@@ -1436,7 +1449,7 @@ void fillCameraDetectResult(
     one.target_box.bottom = det->box.bottom;
     one.target_box.left   = det->box.left;
     one.target_box.right  = det->box.right;
-    
+
     // printf("det->box.top = %d\n", det->box.top);
     // printf("det->box.bottom = %d\n", det->box.bottom);
     // printf("det->box.left = %d\n", det->box.left);
@@ -1456,7 +1469,7 @@ void fillCameraDetectResult(
         det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates;
 
     if (edge_num <= 0 || edge_src == nullptr) {
-        printf("No edge points for this object (edge_num = %d)\n", edge_num);
+        AI_SEG_MASK_PRINTF("No edge points for this object (edge_num = %d)\n", edge_num);
         return;
     }
 
@@ -1470,7 +1483,7 @@ void fillCameraDetectResult(
         one.add_edge_point_single_pixel_camera_coordinates[i].Z =
             estimateDistance(src.Z, config);
     }
-    printf("edge_num = %d\n", edge_num);    
+    AI_SEG_MASK_PRINTF("edge_num = %d\n", edge_num);
 }
 
 void filter_mask_contours(

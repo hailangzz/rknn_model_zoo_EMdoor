@@ -1,5 +1,16 @@
 #include "yolov8_detect.h"
 
+
+// rknn_cleanup_on_init_fail: destroy ctx after successful rknn_init on later failure
+static inline void rknn_cleanup_on_init_fail(rknn_context *ctx)
+{
+    if (ctx && *ctx)
+    {
+        rknn_destroy(*ctx);
+        *ctx = 0;
+    }
+}
+
 ConfigInfo readConfig(const std::string &filename)
 {
     ConfigInfo cfg_values;
@@ -137,7 +148,11 @@ Detector::Detector(const ConfigInfo &config)
 {
     memset(&rknn_app_ctx_, 0, sizeof(rknn_app_context_t));
 
-    init_yolov8_model(config.model_path.c_str());
+    if (init_yolov8_model(config.model_path.c_str()) != 0)
+    {
+        printf("Detector init_yolov8_model failed: %s\n", config.model_path.c_str());
+        ctx_ = 0;
+    }
 }
 
 // 析构函数释放 RKNN 资源
@@ -198,6 +213,7 @@ int Detector::init_yolov8_model(const char *model_path)
     if (ret != RKNN_SUCC)
     {
         printf("rknn_query fail! ret=%d\n", ret);
+        rknn_cleanup_on_init_fail(&ctx_);
         return -1;
     }
     printf("model input num: %d, output num: %d\n", io_num.n_input, io_num.n_output);
@@ -213,7 +229,8 @@ int Detector::init_yolov8_model(const char *model_path)
         if (ret != RKNN_SUCC)
         {
             printf("rknn_query fail! ret=%d\n", ret);
-            return -1;
+            rknn_cleanup_on_init_fail(&ctx_);
+        return -1;
         }
         // dump_tensor_attr(&(input_attrs[i]));
     }
@@ -229,7 +246,8 @@ int Detector::init_yolov8_model(const char *model_path)
         if (ret != RKNN_SUCC)
         {
             printf("rknn_query fail! ret=%d\n", ret);
-            return -1;
+            rknn_cleanup_on_init_fail(&ctx_);
+        return -1;
         }
         // dump_tensor_attr(&(output_attrs[i]));  //输出推理结果
     }
