@@ -1,4 +1,3 @@
-// wire_detect_context.h
 #pragma once
 #include <string>
 #include "yolov8_detect.h"
@@ -18,5 +17,3 @@ struct DetectContext
     // 跨帧稳定确认计数（配合 max_frame_threshold）
     int frame_confirm_counter = 0;
 };
-
-

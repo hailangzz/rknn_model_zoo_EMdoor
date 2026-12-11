@@ -42,39 +42,38 @@ struct ConfigInfo
 
     std::string task_name;
     std::string model_path;
-    int input_width;
-    int input_height;
-    float score_threshold;
-    int max_frame_threshold;
-    int BASE_AREA; // 基础目标的classid，用于建图时，确认世界地图上障碍物构建，基础区域的重要程度
+    int input_width = 0;
+    int input_height = 0;
+    float score_threshold = 0.25f;
+    int max_frame_threshold = 1;
+    int BASE_AREA = 0; // 基础目标的classid，用于建图时，确认世界地图上障碍物构建，基础区域的重要程度
 
-    float camera_z_axle_top_resize_rate; // 相机坐标系，Z轴远端缩放比例
-    float camera_z_axle_polyfit_w0;      // 多项式拟合，二次项系数
-    float camera_z_axle_polyfit_w1;      // 多项式拟合，一次项系数
-    float camera_z_axle_polyfit_w2;      // 多项式拟合，常数项系数
+    float camera_z_axle_top_resize_rate = 1.0f; // 相机坐标系，Z轴远端缩放比例
+    float camera_z_axle_polyfit_w0 = 0.0f;      // 多项式拟合，二次项系数
+    float camera_z_axle_polyfit_w1 = 0.0f;      // 多项式拟合，一次项系数
+    float camera_z_axle_polyfit_w2 = 0.0f;      // 多项式拟合，常数项系数
 
-    float camera_fx;
-    float camera_fy;
-    float camera_cx;
-    float camera_cy;
-    float camera_H;
-    float camera_pitch;
-    float camera_D_0;
-    float camera_D_1;
-    float camera_D_2;
-    float camera_D_3;
-    float camera_D_4;
-    float camera_D_5;
-    float camera_D_6;
-    float camera_D_7;
-    float debug_score_threshold;
+    float camera_fx = 0.0f;
+    float camera_fy = 0.0f;
+    float camera_cx = 0.0f;
+    float camera_cy = 0.0f;
+    float camera_H = 0.0f;
+    float camera_pitch = 0.0f;
+    float camera_D_0 = 0.0f;
+    float camera_D_1 = 0.0f;
+    float camera_D_2 = 0.0f;
+    float camera_D_3 = 0.0f;
+    float camera_D_4 = 0.0f;
+    float camera_D_5 = 0.0f;
+    float camera_D_6 = 0.0f;
+    float camera_D_7 = 0.0f;
+    float debug_score_threshold = 0.25f;
     std::string save_debug_images_path;
     std::string save_images_path_spatial_location_val;
-    bool is_save_debug_images;
-    int fps_limit;
+    bool is_save_debug_images = false;
+    int fps_limit = 5;
 
-    // true=由本 cfg 写入/覆盖 rosparam；false=不写，只跟随系统侧
-    bool carpet_inspection_enable_ctrl_by_cfg;
+    bool carpet_inspection_enable_ctrl_by_cfg = false;
     // 对应 rosparam: /task_manager/carpet_inspection_enable（仅 ctrl_by_cfg=true 时生效）
-    bool carpet_inspection_enable;
+    bool carpet_inspection_enable = false;
 };

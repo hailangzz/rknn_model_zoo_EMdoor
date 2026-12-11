@@ -75,14 +75,13 @@ int main(int argc, char** argv) {
 
     # if YUV420_NV21
         AndroidImageNV21 image_input;
-        
+
         image_input = load_image_to_nv21(image_path);
 
         bool is_save_images = true;
         HandDetectResult results = hand_detect_interface(&image_input,is_save_images);
 
     # else
-        // std::vector<PalmBox>  results = detector.infer_image_rga_zero_copy(image_path);
         // 1. 读取图片
         cv::Mat img = cv::imread(image_path);
         if (img.empty()) {
@@ -92,10 +91,8 @@ int main(int argc, char** argv) {
         // 2. 预处理
         std::vector<float> input_data = preprocess_image(img, config_info.input_width, config_info.input_height);
         std::vector<PalmBox>  results = detector.infer(input_data);
-    
-    #endif
 
-    
+    #endif
 
 
     return 0;

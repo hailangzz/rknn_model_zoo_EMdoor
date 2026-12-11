@@ -1,4 +1,3 @@
-// carpet_detect_context.h
 #pragma once
 #include "yolov8_detect.h"
 #include "transform_coordinates.h"
@@ -11,5 +10,3 @@ struct DetectContext {
     CameraParameters* camera_params = nullptr;
     Debug* debuger = nullptr;
 };
-
-

@@ -7,9 +7,7 @@ void MotionTracker::update(std::vector<ObjectCameraDetectResult>& detections)
           for (auto& det : detections)
               det.track_id = -1;
 
-          // ---------------------------
           // 1️⃣ 预测轨迹（简单匀速模型）
-          // ---------------------------
           for (auto& track : tracks)
           {
               track.box.x += track.velocity.x;
@@ -18,9 +16,7 @@ void MotionTracker::update(std::vector<ObjectCameraDetectResult>& detections)
 
           std::vector<bool> matched_det(detections.size(), false);
 
-          // ---------------------------
           // 2️⃣ 匹配（IoU + 中心点）
-          // ---------------------------
           for (auto& track : tracks)
           {
               float best_score = 0;
@@ -76,9 +72,7 @@ void MotionTracker::update(std::vector<ObjectCameraDetectResult>& detections)
               track.lost_frames++;
           }
 
-          // ---------------------------
           // 3️⃣ 新建track
-          // ---------------------------
           for (int i = 0; i < detections.size(); i++)
           {
               if (!matched_det[i])
@@ -95,9 +89,7 @@ void MotionTracker::update(std::vector<ObjectCameraDetectResult>& detections)
               }
           }
 
-          // ---------------------------
           // 4️⃣ 删除丢失track
-          // ---------------------------
           tracks.erase(
               std::remove_if(tracks.begin(), tracks.end(),
                   [](Track& t)
@@ -107,9 +99,7 @@ void MotionTracker::update(std::vector<ObjectCameraDetectResult>& detections)
               tracks.end()
           );
 
-          // ---------------------------
           // 5️⃣ 限制track数量（防爆）
-          // ---------------------------
           if (tracks.size() > 50)
           {
               tracks.erase(tracks.begin());
@@ -117,9 +107,7 @@ void MotionTracker::update(std::vector<ObjectCameraDetectResult>& detections)
       }
 
 
-// ---------------------------
 // 工具函数
-// ---------------------------
 
 cv::Rect2f MotionTracker::toRect(const ObjectCameraDetectResult& det)
 {

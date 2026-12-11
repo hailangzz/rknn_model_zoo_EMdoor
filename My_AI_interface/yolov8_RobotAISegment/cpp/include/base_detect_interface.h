@@ -1,5 +1,3 @@
-// yolov8_api.h
-
 #pragma once
 
 #include <opencv2/opencv.hpp>
@@ -9,7 +7,6 @@
 
 #include <vector>
 
-/* ================= box ================= */
 
 typedef struct
 {
@@ -20,7 +17,6 @@ typedef struct
 
 } ObjectTargetBox;
 
-/* ================= 单个3D点 ================= */
 
 typedef struct
 {
@@ -30,7 +26,6 @@ typedef struct
 
 } CameraCoordinate;
 
-/* ================= 检测结果 ================= */
 
 typedef struct
 {
@@ -50,18 +45,15 @@ typedef struct
 
 } ObjectCameraDetectResult;
 
-/* ================= 初始化 ================= */
 
 bool base_model_init(
     const char *config_path);
 
-/* ================= 普通推理 ================= */
 
 bool real_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results);
 
-/* ================= 带位姿采样推理 ================= */
 
 bool base_detect_infer(
     const cv::Mat &img,
@@ -69,6 +61,5 @@ bool base_detect_infer(
     const Eigen::Vector3d &position,
     const Eigen::Quaterniond &q);
 
-/* ================= 释放 ================= */
 
 void base_model_release();

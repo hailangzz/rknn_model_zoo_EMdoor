@@ -33,9 +33,7 @@ static cv::Mat prepareImageForSave(const cv::Mat &image)
     return resized;
 }
 
-// =====================================================
 // 递归创建目录（mkdir -p）
-// =====================================================
 
 static bool createDirectories(
     const std::string &path)
@@ -88,9 +86,7 @@ static bool createDirectories(
     return true;
 }
 
-// =====================================================
 // Constructor
-// =====================================================
 
 Debug::Debug(
     const std::string &debug_image_save_path,
@@ -128,9 +124,7 @@ Debug::Debug(
     }
 }
 
-// =====================================================
 // 生成文件名
-// =====================================================
 
 std::string Debug::generateFileName(
     const std::string &tag)
@@ -177,9 +171,7 @@ std::string Debug::generateFileName(
     return oss.str();
 }
 
-// =====================================================
 // 保存图片
-// =====================================================
 
 void Debug::saveIfDetected(
     const cv::Mat &image,
@@ -201,9 +193,7 @@ void Debug::saveIfDetected(
         return;
     }
 
-    // =================================================
     // 限频
-    // =================================================
 
     int64_t now_ms =
         std::chrono::duration_cast<
@@ -224,15 +214,11 @@ void Debug::saveIfDetected(
     // 更新时间
     last_save_time_ms_.store(now_ms);
 
-    // =================================================
     // 线程锁
-    // =================================================
 
     std::lock_guard<std::mutex> lock(mutex_);
 
-    // =================================================
     // 存盘前压缩到 1024x574
-    // =================================================
 
     cv::Mat save_image = prepareImageForSave(image);
 
@@ -241,16 +227,12 @@ void Debug::saveIfDetected(
         save_image = save_image.clone();
     }
 
-    // =================================================
     // 文件名
-    // =================================================
 
     std::string filename =
         generateFileName(tag);
 
-    // =================================================
     // RK image buffer
-    // =================================================
 
     image_buffer_t buf;
 
@@ -272,9 +254,7 @@ void Debug::saveIfDetected(
     buf.virt_addr =
         (unsigned char *)save_image.data;
 
-    // =================================================
     // 保存
-    // =================================================
 
     int ret =
         write_image(

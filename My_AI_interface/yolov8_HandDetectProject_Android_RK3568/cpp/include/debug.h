@@ -1,3 +1,17 @@
+#pragma once
+
+#ifndef AI_DETECT_VERBOSE
+#define AI_DETECT_LOG(...) ((void)0)
+#else
+#define AI_DETECT_LOG(...) printf(__VA_ARGS__)
+#endif
+
+#ifndef AI_SEG_MASK_DEBUG
+#define AI_SEG_MASK_PRINTF(...) ((void)0)
+#else
+#define AI_SEG_MASK_PRINTF(...) printf(__VA_ARGS__)
+#endif
+
 #ifndef DEBUG_NV21_SAVER_HPP
 #define DEBUG_NV21_SAVER_HPP
 
@@ -7,7 +21,6 @@
 #include "image_drawing.h"
 #include <mutex>
 #include "postprocess.h"
-
 
 
 class DebugNv21Saver {
@@ -26,7 +39,7 @@ private:
 private:
     std::string save_dir_;
     int frame_count_;
-    std::mutex save_mutex_; 
+    std::mutex save_mutex_;
 };
 
 

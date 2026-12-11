@@ -22,7 +22,6 @@ bool HandDetectStateController::update(bool detected) {
 
     auto now = Clock::now();
 
-    // ---------- 屏蔽状态优先 ----------
     if (in_block_state_) {
         float block_elapsed = std::chrono::duration<float>(now - block_start_time_).count();
         if (block_elapsed >= block_duration_s_) {
@@ -36,18 +35,15 @@ bool HandDetectStateController::update(bool detected) {
         }
     }
 
-    // ---------- 原有帧平滑逻辑 ----------
     if (detected) {
         counter_ = std::min(counter_ + 1, max_frame_threshold_);
     } else {
         counter_ = std::max(counter_ - 1, 0);
     }
 
-    
 
     bool new_event_state = (counter_ >= identification_number_);
 
-    // ---------- 计时和屏蔽逻辑 ----------
     if (new_event_state) {
         if (detect_start_time_ == Clock::time_point::min()) {
             detect_start_time_ = now; // 首次进入计时
@@ -75,71 +71,17 @@ bool HandDetectStateController::update(bool detected) {
 }
 
 
-// bool HandDetectStateController::update(bool detected) {
-//     std::cout << "enter HandDetectStateController::update\n";
-
-//     auto now = Clock::now();
-
 //     // ---------- 屏蔽状态优先 ----------
-//     if (in_block_state_) {
-//         float block_elapsed = std::chrono::duration<float>(now - block_start_time_).count();
-//         std::cout << "[BlockState] in_block_state_: true, block_elapsed = " << block_elapsed << "s\n";
 
-//         if (block_elapsed >= block_duration_s_) {
 //             // 屏蔽结束，重置计时
-//             in_block_state_ = false;
-//             detect_start_time_ = Clock::time_point::min();
-//             std::cout << "[BlockState] Block ended. in_block_state_ reset to false.\n";
-//         } else {
 //             // 屏蔽期间，强制 false
-//             event_state_ = false;
-//             std::cout << "[BlockState] Block active. event_state_ = false\n";
-//             return event_state_;
-//         }
-//     }
 
 //     // ---------- 原有帧平滑逻辑 ----------
-//     int prev_counter = counter_;
-//     if (detected) {
-//         counter_ = std::min(counter_ + 1, max_frame_threshold_);
-//     } else {
-//         counter_ = std::max(counter_ - 1, 0);
-//     }
-//     std::cout << "[Counter] detected = " << detected 
-//               << ", prev_counter = " << prev_counter 
-//               << ", counter_ = " << counter_ << "\n";
 
-//     bool new_event_state = (counter_ >= identification_number_);
-//     std::cout << "[EventCheck] new_event_state = " << new_event_state << "\n";
 
 //     // ---------- 计时和屏蔽逻辑 ----------
-//     if (new_event_state) {
-//         if (detect_start_time_ == Clock::time_point::min()) {
-//             detect_start_time_ = now; // 首次进入计时
-//             std::cout << "[DetectTimer] Started timing.\n";
-//         }
 
-//         float duration = std::chrono::duration<float>(now - detect_start_time_).count();
-//         std::cout << "[DetectTimer] duration = " << duration << "s\n";
 
-//         if (duration >= max_detect_duration_s_) {
 //             // 超过 180 秒，触发屏蔽
-//             in_block_state_ = true;
-//             block_start_time_ = now;
-//             event_state_ = false;
-//             detect_start_time_ = Clock::time_point::min(); // 重置计时
-//             std::cout << "[BlockTrigger] Max detect duration reached. Trigger block.\n";
-//         } else {
-//             event_state_ = true; // 持续时间小于 max_detect_duration_s_，正常输出 true
-//             std::cout << "[EventState] event_state_ = true\n";
-//         }
 
-//     } else {
 //         // 未检测到目标，清空计时
-//         detect_start_time_ = Clock::time_point::min();
-//         event_state_ = false;
-//         std::cout << "[EventState] No detection. event_state_ = false\n";
-//     }
-
-//     return event_state_;
-// }

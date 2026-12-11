@@ -6,23 +6,9 @@
 #include <iostream>
 #include <sstream>
 #include <iomanip>
-// #include "utils.hpp"
 #include "logs.h"
 
 
-// #if ANDROID_ENV
-//     #include <android/log.h>
-//     #define LOG_TAG "HandDetectDebug"
-//     #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
-//     #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
-// #else
-//     #define LOGI(msg) std::cout << "[INFO] " << msg << std::endl
-//     #define LOGE(msg) std::cerr << "[ERROR] " << msg << std::endl
-
-// #endif
-
-
-// --------------------- 工具：递归创建目录 ---------------------
 static bool makeDirsRecursive(const std::string& path)
 {
     if (path.empty()) return false;
@@ -54,11 +40,9 @@ static bool makeDirsRecursive(const std::string& path)
         }
     }
     LOGI("[Debug] Directory exists or created: %s", path.c_str());
-    // LOGI("[Debug] Directory exists or created: " << path.c_str());
     return true;
 }
 
-// --------------------- 构造函数 ---------------------
 DebugNv21Saver::DebugNv21Saver(const std::string& save_dir)
         : save_dir_(save_dir), frame_count_(0)
 {
@@ -68,20 +52,15 @@ DebugNv21Saver::DebugNv21Saver(const std::string& save_dir)
     }
 }
 
-// --------------------- 目录检查 ---------------------
 bool DebugNv21Saver::ensureDirectory(const std::string& dir)
 {
     return makeDirsRecursive(dir);
 }
 
-// --------------------- 文件名生成 ---------------------
 std::string DebugNv21Saver::generateFileName(HandDetectCameraInfo camera_info)
 {
     std::ostringstream oss;
     // oss << save_dir_
-    //     << "/rgb_"
-    //     << std::setw(5) << std::setfill('0') << frame_count_
-    //     << ".jpg";            // 存储手势检测，结果图片存储路径；
 
     if (camera_info == HandDetectCameraInfo::TopHandCamera) {
         oss << save_dir_<< "/top_hand_detect_result.jpg"; // 写死手势检测图片存储名称；
@@ -92,7 +71,6 @@ std::string DebugNv21Saver::generateFileName(HandDetectCameraInfo camera_info)
     frame_count_++;
     return oss.str();
 }
-
 
 
 void DebugNv21Saver::saveRgbFrameDetect(image_buffer_t* img, std::vector<object_detect_result>& results, HandDetectCameraInfo camera_info)
@@ -136,12 +114,11 @@ void DebugNv21Saver::saveRgbFrameDetect(image_buffer_t* img, std::vector<object_
                 continue; // 坐标无效，跳过
             }
 
-            
+
             // 绘制矩形框
             draw_rectangle(img, x1, y1, x2 - x1, y2 - y1, COLOR_BLUE, 3);
             sprintf(text, "%s %.1f%%", coco_cls_to_name(obj.cls_id), obj.prop * 100);
             draw_text(img, text, x1, y1 - 20, COLOR_RED, 10);
-
 
 
             // 可选：绘制类别和概率
@@ -174,7 +151,7 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
         int x2 = std::min(img_w, obj.box.right);
         int y2 = std::min(img_h, obj.box.bottom);
 
-        std::cout << " x1=" << x1 
+        std::cout << " x1=" << x1
                   << " y1=" << y1
                   << " x1=" << x1
                   << " y2=" << y2
@@ -191,15 +168,9 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
         cv::rectangle(image, rect, cv::Scalar(0, 255, 0), 2);
 
         // // 绘制置信度和类别
-        // std::ostringstream ss;
-        // ss << "cls:" << obj.cls_id 
-        //    << " prop:" << std::fixed << std::setprecision(2) << obj.prop;
-        
-        
+        // ss << "cls:" << obj.cls_id
 
-        // cv::putText(image, ss.str(), cv::Point(x1, std::max(0, y1 - 5)),
-        //             cv::FONT_HERSHEY_SIMPLEX, 0.5,
-        //             cv::Scalar(255, 0, 0), 1);
+
         cv::putText(image, "hand", cv::Point(x1, std::max(0, y1 - 5)),
                     cv::FONT_HERSHEY_SIMPLEX, 0.5,
                     cv::Scalar(255, 0, 0), 1);
@@ -208,9 +179,9 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
         // 可选：绘制相机坐标
         /*
         std::ostringstream ss_cam;
-        ss_cam << "cam:(" 
-               << obj.camera_coordinates.x << "," 
-               << obj.camera_coordinates.y << "," 
+        ss_cam << "cam:("
+               << obj.camera_coordinates.x << ","
+               << obj.camera_coordinates.y << ","
                << obj.camera_coordinates.z << ")";
         cv::putText(image, ss_cam.str(), cv::Point(x1, std::max(0, y2 + 15)),
                     cv::FONT_HERSHEY_SIMPLEX, 0.5,
@@ -228,7 +199,7 @@ cv::Mat DebugNv21Saver::plotDetectBoxsMat(cv::Mat & image_mat,
     for (size_t i = 0; i < boxes.size(); i++) {
         const object_detect_result& obj = boxes[i];
 
-        std::cout << "Box " << i 
+        std::cout << "Box " << i
                   << ": prop=" << obj.prop
                   << " cls_id=" << obj.cls_id
                   << " left=" << obj.box.left
@@ -238,11 +209,6 @@ cv::Mat DebugNv21Saver::plotDetectBoxsMat(cv::Mat & image_mat,
                   << std::endl;
 
         // // 如果需要打印相机坐标
-        // std::cout << "Camera Coordinates: "
-        //           << "x=" << obj.camera_coordinates.x
-        //           << " y=" << obj.camera_coordinates.y
-        //           << " z=" << obj.camera_coordinates.z
-        //           << std::endl;
 
         std::cout << std::endl;
     }
@@ -251,10 +217,6 @@ cv::Mat DebugNv21Saver::plotDetectBoxsMat(cv::Mat & image_mat,
     drawPalmBoxes(image, boxes);
 
     // 可选：显示或保存图像
-    // cv::imshow("Palm Detection", image);
-    // cv::waitKey(0);
-    // cv::imwrite("palm_detect_result.jpg", image);
 
     return image;
 }
-

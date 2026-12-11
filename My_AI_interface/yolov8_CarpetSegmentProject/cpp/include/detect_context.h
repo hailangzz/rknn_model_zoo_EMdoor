@@ -1,4 +1,3 @@
-// carpet_detect_context.h
 #pragma once
 #include <string>
 #include "yolov8_detect.h"

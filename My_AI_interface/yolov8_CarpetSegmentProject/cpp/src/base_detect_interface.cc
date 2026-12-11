@@ -1,3 +1,4 @@
+#include "debug.h"
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -25,7 +26,7 @@ static void applyFrameConfirmFilter(std::vector<ObjectCameraDetectResult> &resul
     {
         if (!results.empty())
         {
-            printf("[FrameConfirm] suppress: counter=%d need=%d (max_frame_threshold=%d)\n",
+            AI_DETECT_LOG("[FrameConfirm] suppress: counter=%d need=%d (max_frame_threshold=%d)\n",
                    ctx.frame_confirm_counter, need, max_f);
         }
         results.clear();
@@ -36,12 +37,17 @@ bool base_model_init(const char *config_path)
 {
     if (g_ctx.initialized)
     {
-        printf("carpet model already initialized");
+        printf("carpet model already initialized\n");
         return true;
     }
     std::string config_file_path(config_path);
     g_ctx.config_path = config_file_path;
     g_ctx.config = readConfig(config_file_path);
+    if (g_ctx.config.model_path.empty())
+    {
+        printf("config load failed or model_path empty: %s\n", config_path);
+        return false;
+    }
     init_post_process();
 
     g_ctx.detector = new Detector(g_ctx.config);
@@ -51,7 +57,6 @@ bool base_model_init(const char *config_path)
 
     // 检查设备，本地存储空间。存储量低于5GB时，停止数据采集。
     g_ctx.debuger->checkRootDiskSpace();
-    // ========================================================
     // 清理普通 debug 图片
     g_ctx.debuger->removeExpiredDirectories(
         g_ctx.config.save_debug_images_path);
@@ -138,19 +143,14 @@ bool base_get_carpet_inspection_enable()
     return g_ctx.config.carpet_inspection_enable;
 }
 
-// ============================================================
 // 原始推理接口
-// ============================================================
-// bool base_detect_infer_real(
 bool real_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results)
 {
     results.clear();
 
-    // ========================================================
     // 安全检查
-    // ========================================================
 
     if (!g_ctx.initialized ||
         !g_ctx.detector ||
@@ -161,9 +161,7 @@ bool real_detect_infer(
         return false;
     }
 
-    // ========================================================
     // Mat处理
-    // ========================================================
 
     cv::Mat img_rgb;
 
@@ -191,9 +189,7 @@ bool real_detect_infer(
         img_rgb = img_rgb.clone();
     }
 
-    // ========================================================
     // 构造输入
-    // ========================================================
 
     image_buffer_t src_image;
 
@@ -232,9 +228,7 @@ bool real_detect_infer(
     src_image.size =
         buffer_size;
 
-    // ========================================================
     // 推理
-    // ========================================================
 
     object_detect_result_list od_results;
 
@@ -261,16 +255,11 @@ bool real_detect_infer(
     std::vector<std::vector<cv::Point>> debug_all_contours;
     std::vector<int> debug_all_cls_ids;
 
-    // ========================================================
     // 统计
-    // ========================================================
 
-    // float box_max_prop = std::numeric_limits<float>::lowest();
     float box_max_prop = 0.0f;
 
-    // ========================================================
     // 遍历检测结果
-    // ========================================================
 
     for (int i = 0; i < od_results.count; i++)
     {
@@ -304,9 +293,9 @@ bool real_detect_infer(
         object_segment_result *seg =
             &od_results.results_seg[i];
 
-        if (!seg)
+        if (!seg->seg_mask)
         {
-            printf("seg ptr invalid!\n");
+            AI_DETECT_LOG("seg mask invalid, skip\n");
             continue;
         }
 
@@ -318,9 +307,7 @@ bool real_detect_infer(
 
         std::vector<std::vector<cv::Point>> contours_smoothed;
 
-        // ====================================================
         // 提取轮廓
-        // ====================================================
 
         extract_seg_mask_contours(
             seg,
@@ -328,9 +315,7 @@ bool real_detect_infer(
             src_image.height,
             contours);
 
-        // ====================================================
         // 过滤轮廓
-        // ====================================================
 
         filter_mask_contours(
             contours,
@@ -339,14 +324,12 @@ bool real_detect_infer(
         // mark 全部被滤掉：视为该框无效（避免空轮廓/噪点框进入控制）
         if (contours_filtered.empty())
         {
-            printf("[MarkFilter] drop det cls=%d prop=%.3f: no valid contours after filter\n",
+            AI_DETECT_LOG("[MarkFilter] drop det cls=%d prop=%.3f: no valid contours after filter\n",
                    det->cls_id, det->prop);
             continue;
         }
 
-        // ====================================================
         // 平滑轮廓
-        // ====================================================
 
         contours_smoothed.resize(
             contours_filtered.size());
@@ -361,9 +344,7 @@ bool real_detect_infer(
                 contours_smoothed[j]);
         }
 
-        // ====================================================
         // 存储轮廓
-        // ====================================================
 
         one.object_contours_mark_point =
             contours_smoothed;
@@ -373,17 +354,13 @@ bool real_detect_infer(
             0,
             sizeof(box_camera_coordinates));
 
-        // ====================================================
         // 转换相机坐标
-        // ====================================================
 
         g_ctx.camera_params->ObjectboxToCameraXYZ(
             det,
             contours_smoothed);
 
-        // ====================================================
         // 填充结果
-        // ====================================================
 
         fillCameraDetectResult(
             det,
@@ -399,9 +376,7 @@ bool real_detect_infer(
             debug_all_cls_ids.push_back(det->cls_id);
         }
 
-        // ====================================================
         // 尺寸计算
-        // ====================================================
 
         ObjectSize3D size;
         // 进行尺寸计算，主要用于过滤掉一些不合理的检测结果（例如过大或过小的区域），以及为后续的跟踪和分析提供尺寸信息
@@ -413,9 +388,7 @@ bool real_detect_infer(
     // 跨帧稳定确认（使用 cfg: max_frame_threshold）
     applyFrameConfirmFilter(results, g_ctx);
 
-    // ========================================================
     // Debug保存
-    // ========================================================
 
     if (g_ctx.debuger) // 调试模式下
     {
@@ -453,25 +426,21 @@ bool real_detect_infer(
         }
     }
 
-    // ========================================================
     // Debug输出
-    // ========================================================
 
-    printf("od_results.count: %d\n",
+    AI_DETECT_LOG("od_results.count: %d\n",
            od_results.count);
 
     for (size_t i = 0;
          i < results.size();
          i++)
     {
-        printf("det.cls_id:%d, det.prop:%f\n",
+        AI_DETECT_LOG("det.cls_id:%d, det.prop:%f\n",
                results[i].cls_id,
                results[i].prop);
     }
 
-    // ========================================================
     // 释放 seg mask
-    // ========================================================
 
     if (od_results.results_seg)
     {
@@ -490,18 +459,14 @@ bool real_detect_infer(
         }
     }
 
-    // ========================================================
     // 释放输入
-    // ========================================================
 
     free(src_image.virt_addr);
 
     return !results.empty();
 }
 
-// ============================================================
 // 新增：带空间位姿采样的推理接口
-// ============================================================
 
 bool base_detect_infer(
     const cv::Mat &img,
@@ -509,9 +474,14 @@ bool base_detect_infer(
     const Eigen::Vector3d &position,
     const Eigen::Quaterniond &q)
 {
-    // ========================================================
+    // base_detect_infer guard: avoid null deref before init
+    if (!g_ctx.initialized || !g_ctx.g_pose_sampler || !g_ctx.debuger)
+    {
+        results.clear();
+        return false;
+    }
+
     // 判断是否需要保存/推理
-    // ========================================================
 
     g_ctx.g_pose_sampler->IsPoseSaveImage =
         g_ctx.g_pose_sampler->NeedSaveFrame(
@@ -522,7 +492,7 @@ bool base_detect_infer(
     {
         g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_debug_images_path);
 
-        printf("skip infer, duplicated pose area\n");
+        AI_DETECT_LOG("skip infer, duplicated pose area\n");
     }
     // 当空间位置状态，符合图像存储条件时；
     else
@@ -530,16 +500,13 @@ bool base_detect_infer(
         g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_images_path_spatial_location_val);
     }
 
-    // ========================================================
     // 调用原始推理
-    // ========================================================
-    printf("Calling real_detect_infer\n");
+    AI_DETECT_LOG("Calling real_detect_infer\n");
     return real_detect_infer(
         img,
         results);
 }
 
-// == == == == == == == == == == == == == == == == == == == == == == == == == == == == == ==
 //     模型释放 == == == == == == == == == == == == == == == == == == == == == == == == == == == == == ==
 
 void base_model_release()

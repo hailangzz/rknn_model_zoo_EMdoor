@@ -431,13 +431,11 @@ bool extractStableGlassBottomLineFromMask(
         return -1;
     };
 
-    // ---------------------------------------------------------
     // 融合方案：
     //  A) 初版 Huber 直线拟合（平直、贴地）
     //  B) 按列 mask 下沿（贴真实轮廓，但两侧易翘）
     //  只保留 |y_fit - y_mask| 小的最长连续重合段，再截断到目标框内
     //  输出用拟合 y，兼顾平直 + 不飞出框/不跟边角上扬
-    // ---------------------------------------------------------
     const int overlap_tol = std::max(1, params.overlap_tol_px);
 
     float fit_x0 = 0.f, fit_y0 = 0.f, fit_vx = 1.f, fit_vy = 0.f;

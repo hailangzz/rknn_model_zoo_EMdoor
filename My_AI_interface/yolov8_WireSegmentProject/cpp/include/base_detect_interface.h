@@ -1,4 +1,3 @@
-// yolov8_api.h
 #pragma once
 #include <opencv2/opencv.hpp>
 
@@ -7,7 +6,6 @@
 
 #include <vector>
 
-/* ================= box ================= */
 
 typedef struct
 {
@@ -25,7 +23,7 @@ typedef struct {
 } CameraCoordinate;
 
 // 定义检测结果结构体
-typedef struct {    
+typedef struct {
     ObjectTargetBox target_box;
     float prop;                     // 置信度
     int cls_id;                      // 类别 ID
@@ -39,7 +37,6 @@ typedef struct {
 bool base_model_init(
     const char *config_path);
 
-/* ================= 运行时热加载 cfg（不重载模型） ================= */
 
 bool base_reload_runtime_config();
 
@@ -51,13 +48,11 @@ bool base_get_wire_inspection_enable_ctrl_by_cfg();
 
 bool base_get_wire_inspection_enable();
 
-/* ================= 普通推理 ================= */
 
 bool real_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results);
 
-/* ================= 带位姿采样推理 ================= */
 
 bool base_detect_infer(
     const cv::Mat &img,
@@ -65,6 +60,5 @@ bool base_detect_infer(
     const Eigen::Vector3d &position,
     const Eigen::Quaterniond &q);
 
-/* ================= 释放 ================= */
 
 void base_model_release();

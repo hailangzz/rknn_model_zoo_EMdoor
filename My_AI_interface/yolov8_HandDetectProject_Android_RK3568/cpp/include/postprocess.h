@@ -16,7 +16,6 @@
 #define NMS_THRESH 0.45
 #define BOX_THRESH 0.65
 
-// class rknn_app_context_t;
 
 typedef struct {
     image_rect_t box;
@@ -32,7 +31,6 @@ typedef struct {
     object_detect_result results[OBJ_NUMB_MAX_SIZE];
 } object_detect_result_list;
 
-// int init_post_process();
 int init_post_process(const char *labels_info);
 void deinit_post_process();
 char *coco_cls_to_name(int cls_id);

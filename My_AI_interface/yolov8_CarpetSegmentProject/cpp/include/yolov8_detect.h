@@ -1,11 +1,7 @@
-// Copyright (c) 2023 by Rockchip Electronics Co., Ltd. All Rights Reserved.
-//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
-//
 //     http://www.apache.org/licenses/LICENSE-2.0
-//
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -37,11 +33,11 @@ class Detector {
     public:
         Detector(const ConfigInfo& config);
         ~Detector();
-        
+
         int inference_yolov8_model(image_buffer_t* img, object_detect_result_list* od_results);
 
     private:
-        
+
         int init_yolov8_model(const char* model_path);
         int release_yolov8_model();
 
@@ -53,7 +49,6 @@ class Detector {
         const std::string config_file_ = "./config/cfg.txt"; // 模型参数文件
 
 };
-
 
 
 #endif //_RKNN_DEMO_YOLOV8_H_

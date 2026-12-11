@@ -93,7 +93,7 @@ HandDetectResult hand_detect_interface(AndroidImageNV21* image_object_input,
             image_object_input->image_width,
             image_object_input->image_height
         );
-        
+
         // 3. 保存结果：确保线程安全
         if (is_save_images) {
             std::lock_guard<std::mutex> debug_lock(debug_mutex);
@@ -101,9 +101,6 @@ HandDetectResult hand_detect_interface(AndroidImageNV21* image_object_input,
         }
 
         // //只保存摄像头输入图片，用来采集数据：
-        // std::vector<PalmBox> results;
-        // std::lock_guard<std::mutex> debug_lock(debug_mutex);
-        // getDebugSaver().saveRgbFrameDetect(*image_object_input, results);
 
         // 4. 更新状态：确保线程安全
         bool detected = is_exist_hand;
@@ -125,6 +122,3 @@ HandDetectResult hand_detect_interface(AndroidImageNV21* image_object_input,
         return HandDetectResult::NoHand;
     }
 }
-
-
-

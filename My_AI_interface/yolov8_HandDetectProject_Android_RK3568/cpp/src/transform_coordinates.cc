@@ -56,37 +56,17 @@ static void appendCameraLog(float u, float v,
 }
 
 
-// bool CameraParameters::pixelToCameraXYZGround(float u, float v, single_pixel_camera_coordinates &camera_coordinates){
-
 //         // 1. 像素 -> 归一化坐标
-//         float x_n = (u - cx) / fx;
-//         float y_n = (v - cy) / fy;
 
 //         // 2. 绕 X 轴旋转（俯仰角）
-//         float cos_p = std::cos(pitch);
-//         float sin_p = std::sin(pitch);
 
-//         float Xd = x_n;
-//         float Yd = cos_p * y_n - sin_p;
-//         float Zd = sin_p * y_n + cos_p;
 
 //         // 3. 射线与地面 Y=H 求交
-//         if (std::fabs(Yd) < 1e-6) return false;
 
-//         float t = H / Yd;
-//         camera_coordinates.X = t * Xd;
-//         camera_coordinates.Y = H;
-//         camera_coordinates.Z = t * Zd;
-//         printf("float u:%f, float v:%f.\n",u,v);
-//         printf("camera_coordinates info is  X:%f,Y:%f,Z:%f.\n",camera_coordinates.X,camera_coordinates.Y,camera_coordinates.Z);
-//         return true;
-//     }
 
 // 由于图像resize，导致的检测坐标，转XYZ相机坐标时，目标框物体变小。
 bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, single_pixel_camera_coordinates &camera_coordinates) {
-        // ================================
         // 1. 缩放比例
-        // ================================
         float scale_x = static_cast<float>(det_width) / orig_width;
         float scale_y = static_cast<float>(det_height) / orig_height;
 
@@ -100,24 +80,18 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
         cx = cx / scale_x;
         cy = cy / scale_y;
 
-        // ================================
         // 2. 组装相机内参矩阵 K
-        // ================================
         cv::Mat K = (cv::Mat_<double>(3,3) <<
             fx,  0,  cx,
             0,  fy,  cy,
             0,  0,   1);
 
-        // ================================
         // 3. 组装畸变参数（rational model）
-        // ================================
         cv::Mat D = (cv::Mat_<double>(1,8) <<
             D_0, D_1, D_2, D_3,
             D_4, D_5, D_6, D_7);
 
-        // ================================
         // 4. 像素 → 去畸变 → 归一化相机坐标
-        // ================================
         std::vector<cv::Point2f> src(1), dst;
         src[0] = cv::Point2f(u, v);
 
@@ -127,16 +101,12 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
         float x = dst[0].x;
         float y = dst[0].y;
 
-        // ================================
         // 5. 构造相机坐标系射线
-        // ================================
         float Xc = x;
         float Yc = y;
         float Zc = 1.0f;
 
-        // ================================
         // 6. 绕 X 轴做 pitch 旋转
-        // ================================
         float cos_p = std::cos(pitch);
         float sin_p = std::sin(pitch);
 
@@ -144,9 +114,7 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
         float Yd =  cos_p * Yc - sin_p * Zc;
         float Zd =  sin_p * Yc + cos_p * Zc;
 
-        // ================================
         // 7. 射线与地面 Y = 0 求交
-        // ================================
         if (Yd >= -1e-6f) {
             // 射线朝上或平行地面，看不到地面
             return false;
@@ -162,12 +130,9 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
     }
 
 // 当前可用转换代码；
-// bool CameraParameters::pixelToCameraXYZGround(float u, float v,single_pixel_camera_coordinates &camera_coordinates)
-//     {
 //         // ================================
 //         // 1. 组装相机内参矩阵 K
 //         // ================================
-//         cv::Mat K = (cv::Mat_<double>(3,3) <<
 //             fx,  0,  cx,
 //             0, fy,  cy,
 //             0,  0,   1);
@@ -175,38 +140,25 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
 //         // ================================
 //         // 2. 组装畸变参数（rational model）
 //         // ================================
-//         cv::Mat D = (cv::Mat_<double>(1,8) <<
 //             D_0, D_1, D_2, D_3,
 //             D_4, D_5, D_6, D_7);
 
 //         // ================================
 //         // 3. 像素 → 去畸变 → 归一化坐标
 //         // ================================
-//         std::vector<cv::Point2f> src(1), dst;
 //         src[0] = cv::Point2f(u, v);
 
 //         // 输出 dst 是归一化相机坐标 (x, y)
-//         cv::undistortPoints(src, dst, K, D);
 
-//         float x = dst[0].x;
-//         float y = dst[0].y;
 
 //         // ================================
 //         // 4. 构造相机坐标系下的射线
 //         // ================================
-//         float Xc = x;
-//         float Yc = y;
-//         float Zc = 1.0f;
 
 //         // ================================
 //         // 5. 绕 X 轴做 pitch 旋转
 //         // ================================
-//         float cos_p = std::cos(pitch);
-//         float sin_p = std::sin(pitch);
 
-//         float Xd = Xc;
-//         float Yd =  cos_p * Yc - sin_p * Zc;
-//         float Zd =  sin_p * Yc + cos_p * Zc;
 
 //         // ================================
 //         // 6. 与地面 Y = 0 求交
@@ -218,17 +170,10 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
 //         //     return false;
 //         // }
 
-//         float t = -H / Yd;
-
-//         camera_coordinates.X = t * Xd;
-//         camera_coordinates.Y = 0.0f;
-//         camera_coordinates.Z = -(t * Zd);
-
 
 //         // float reconver_pixel_u,reconver_pixel_v;
 //         // XYZGroundTopixel(camera_coordinates,reconver_pixel_u,reconver_pixel_v);
 
-        
 
 //         // printf("Pixel: u=%.2f v=%.2f\n", u, v);
 //         // printf("[Intrinsic]\n");
@@ -236,7 +181,7 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
 //         // printf("reconver Pixel: reconver_pixel_u=%.2f reconver_pixel_v=%.2f\n", reconver_pixel_u, reconver_pixel_v);
 //         // printf("[Intrinsic]\n");
 
-        
+
 //         // printf("fx=%.6f fy=%.6f cx=%.6f cy=%.6f\n",
 //         //         fx, fy, cx, cy);
 
@@ -255,8 +200,6 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
 
 //         // printf("----------------------------------------\n");
 
-//         return true;
-//     }
 
 bool CameraParameters::XYZGroundTopixel(single_pixel_camera_coordinates P,float &u, float &v)
 {
@@ -296,42 +239,16 @@ bool CameraParameters::XYZGroundTopixel(single_pixel_camera_coordinates P,float 
 }
 
 
-
-
-// bool CameraParameters::pixelToCameraXYZGround(
-//     float u, float v,
 //     single_pixel_camera_coordinates &P)
-// {
 //     // 1. 像素 → 归一化相机坐标
-//     float x = (u - cx) / fx;
-//     float y = (v - cy) / fy;
 
 //     // 相机坐标下的初始射线方向
 //     // OpenCV: X右 Y下 Z前
-//     float Xc = x;
-//     float Yc = y;
-//     float Zc = 1.0f;
 
 //     // 2. 绕 X 轴旋转（pitch，向下为负）
-//     float cos_p = std::cos(pitch);
-//     float sin_p = std::sin(pitch);
 
-//     float Xd = Xc;
-//     float Yd =  cos_p * Yc - sin_p * Zc;
-//     float Zd =  sin_p * Yc + cos_p * Zc;
 
 //     // 3. 与地面（Y = H）求交
-//     if (Yd <= 1e-6f)
-//         return false;  // 射线不与地面相交（看天/平行）
-
-//     float t = H / Yd;
-
-//     P.X = t * Xd;
-//     P.Y = H;
-//     P.Z = t * Zd;
-
-//     return true;
-// }
 
 
 bool CameraParameters::ObjectboxToCameraXYZ(image_rect_t object_rect, box_camera_coordinates &camera_coordinates){
@@ -353,13 +270,3 @@ bool CameraParameters::ObjectboxToCameraXYZ(image_rect_t object_rect, box_camera
 
     return true;
 }
-
-
-
-
-
-
-
-
-
-

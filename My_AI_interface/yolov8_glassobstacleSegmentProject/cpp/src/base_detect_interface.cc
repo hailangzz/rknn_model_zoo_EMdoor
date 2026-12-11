@@ -1,3 +1,4 @@
+#include "debug.h"
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -20,6 +21,11 @@ bool base_model_init(const char *config_path)
     std::string config_file_path(config_path);
     g_ctx.config_path = config_file_path;
     g_ctx.config = readConfig(config_file_path);
+    if (g_ctx.config.model_path.empty())
+    {
+        printf("config load failed or model_path empty: %s\n", config_path);
+        return false;
+    }
     init_post_process();
 
     g_ctx.detector = new Detector(g_ctx.config);
@@ -27,7 +33,6 @@ bool base_model_init(const char *config_path)
 
     g_ctx.debuger = new Debug(g_ctx.config.save_debug_images_path, g_ctx.config.is_save_debug_images, g_ctx.config.fps_limit);
 
-    // ========================================================
     // 清理普通 debug 图片
     g_ctx.debuger->removeExpiredDirectories(
         g_ctx.config.save_debug_images_path);
@@ -134,18 +139,14 @@ bool base_get_glassobstacle_inspection_enable()
     return g_ctx.config.glassobstacle_inspection_enable;
 }
 
-// ============================================================
 // 原始推理接口
-// ============================================================
 bool real_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results)
 {
     results.clear();
 
-    // ========================================================
     // 安全检查
-    // ========================================================
 
     if (!g_ctx.initialized ||
         !g_ctx.detector ||
@@ -159,9 +160,7 @@ bool real_detect_infer(
     // 若节点与 .so 使用了不同版本的 ObjectCameraDetectResult，push_back 会直接把堆写坏
     // 这里无法读取“调用方 sizeof”，只能在节点侧用 base_detect_result_sizeof() 比对
 
-    // ========================================================
     // Mat处理
-    // ========================================================
 
     cv::Mat img_rgb;
 
@@ -189,9 +188,7 @@ bool real_detect_infer(
         img_rgb = img_rgb.clone();
     }
 
-    // ========================================================
     // 构造输入
-    // ========================================================
 
     image_buffer_t src_image;
 
@@ -230,9 +227,7 @@ bool real_detect_infer(
     src_image.size =
         buffer_size;
 
-    // ========================================================
     // 推理
-    // ========================================================
 
     object_detect_result_list od_results;
 
@@ -259,9 +254,7 @@ bool real_detect_infer(
     std::vector<std::vector<cv::Point>> debug_all_contours;
     std::vector<int> debug_all_cls_ids;
 
-    // ========================================================
     // 统计
-    // ========================================================
 
     float box_max_prop = 0.0f;
 
@@ -277,9 +270,7 @@ bool real_detect_infer(
             od_results);
     }
 
-    // ========================================================
     // 遍历检测结果
-    // ========================================================
 
     for (int i = 0; i < od_results.count; i++)
     {
@@ -312,10 +303,8 @@ bool real_detect_infer(
 
         ObjectCameraDetectResult one;
 
-        // ====================================================
         // OfflineVis：融合下边缘线（拟合 ∩ mask 下沿重合段）
         // 作为 mark 输出；失败则回退框底边
-        // ====================================================
 
         std::vector<cv::Point> bottom_line;
         bool ok = extractStableGlassBottomLineFromMask(
@@ -335,12 +324,12 @@ bool real_detect_infer(
                 det->box,
                 g_ctx.config.bottom_line_fit_sample_num,
                 bottom_line);
-            printf("[glass] box%d: fallback bbox bottom line, pts=%zu prop=%.3f\n",
+            AI_DETECT_LOG("[glass] box%d: fallback bbox bottom line, pts=%zu prop=%.3f\n",
                    i, bottom_line.size(), det->prop);
         }
         if (bottom_line.size() < 2)
         {
-            printf("[filter] reject: empty bottom line, prop=%.3f\n", det->prop);
+            AI_DETECT_LOG("[filter] reject: empty bottom line, prop=%.3f\n", det->prop);
             continue;
         }
 
@@ -356,7 +345,7 @@ bool real_detect_infer(
             &jump_px);
         if (!temporal_ok)
         {
-            printf("[filter] reject: bottom-line temporal flyer jump=%.1fpx prop=%.3f\n",
+            AI_DETECT_LOG("[filter] reject: bottom-line temporal flyer jump=%.1fpx prop=%.3f\n",
                    jump_px, det->prop);
             continue;
         }
@@ -385,7 +374,7 @@ bool real_detect_infer(
         ObjectSize3D size{};
         const float width =
             calcObjectSizeByAverage(one, size) ? size.width : -1.0f;
-        printf("[glass] bottom-line cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f jump=%.1fpx\n",
+        AI_DETECT_LOG("[glass] bottom-line cnt=%zu edge_pts=%zu width=%.3fm nearest=%.3fm prop=%.3f jump=%.1fpx\n",
                one.object_contours_mark_point.empty()
                    ? 0
                    : one.object_contours_mark_point[0].size(),
@@ -417,15 +406,13 @@ bool real_detect_infer(
         if (g_ctx.bottom_line_track.miss_frames >=
             std::max(1, g_ctx.config.bottom_line_temporal_reset_miss))
         {
-            printf("[glass] bottom-line track reset after miss=%d\n",
+            AI_DETECT_LOG("[glass] bottom-line track reset after miss=%d\n",
                    g_ctx.bottom_line_track.miss_frames);
             g_ctx.bottom_line_track = BottomLineTemporalState{};
         }
     }
 
-    // ========================================================
     // Debug保存
-    // ========================================================
 
     if (g_ctx.debuger) // 调试模式下
     {
@@ -463,11 +450,9 @@ bool real_detect_infer(
         }
     }
 
-    // ========================================================
     // Debug输出
-    // ========================================================
 
-    printf("od_results.count: %d, kept: %zu\n",
+    AI_DETECT_LOG("od_results.count: %d, kept: %zu\n",
            od_results.count,
            results.size());
 
@@ -478,16 +463,14 @@ bool real_detect_infer(
         const float nearest = getNearestDetectDistance(results[i]);
         ObjectSize3D size{};
         const float width = calcObjectSizeByAverage(results[i], size) ? size.width : -1.0f;
-        printf("det.cls_id:%d, det.prop:%f, nearest:%.3fm, width:%.3fm\n",
+        AI_DETECT_LOG("det.cls_id:%d, det.prop:%f, nearest:%.3fm, width:%.3fm\n",
                results[i].cls_id,
                results[i].prop,
                nearest,
                width);
     }
 
-    // ========================================================
     // 释放 seg mask（extract 可能已释放，这里兜底）
-    // ========================================================
 
     if (od_results.results_seg)
     {
@@ -507,18 +490,14 @@ bool real_detect_infer(
         }
     }
 
-    // ========================================================
     // 释放输入
-    // ========================================================
 
     free(src_image.virt_addr);
 
     return !results.empty();
 }
 
-// ============================================================
 // 新增：带空间位姿采样的推理接口
-// ============================================================
 
 bool base_detect_infer(
     const cv::Mat &img,
@@ -526,9 +505,14 @@ bool base_detect_infer(
     const Eigen::Vector3d &position,
     const Eigen::Quaterniond &q)
 {
-    // ========================================================
+    // base_detect_infer guard: avoid null deref before init
+    if (!g_ctx.initialized || !g_ctx.g_pose_sampler || !g_ctx.debuger)
+    {
+        results.clear();
+        return false;
+    }
+
     // 判断是否需要保存/推理
-    // ========================================================
 
     g_ctx.g_pose_sampler->IsPoseSaveImage =
         g_ctx.g_pose_sampler->NeedSaveFrame(
@@ -539,7 +523,7 @@ bool base_detect_infer(
     {
         g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_debug_images_path);
 
-        printf("skip infer, duplicated pose area\n");
+        AI_DETECT_LOG("skip infer, duplicated pose area\n");
     }
     // 当空间位置状态，符合图像存储条件时；
     else
@@ -547,10 +531,8 @@ bool base_detect_infer(
         g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_images_path_spatial_location_val);
     }
 
-    // ========================================================
     // 调用原始推理
-    // ========================================================
-    printf("Calling real_detect_infer\n");
+    AI_DETECT_LOG("Calling real_detect_infer\n");
     return real_detect_infer(
         img,
         results);

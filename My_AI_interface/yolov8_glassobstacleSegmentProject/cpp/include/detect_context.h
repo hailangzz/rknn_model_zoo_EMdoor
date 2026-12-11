@@ -1,4 +1,3 @@
-// glassobstacle_detect_context.h
 #pragma once
 #include <string>
 #include <vector>
@@ -28,5 +27,3 @@ struct DetectContext
     // 下边缘飞帧抑制：上一帧已通过几何过滤的有效线
     BottomLineTemporalState bottom_line_track;
 };
-
-

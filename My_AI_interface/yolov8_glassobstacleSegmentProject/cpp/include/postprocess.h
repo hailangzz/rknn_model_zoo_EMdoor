@@ -23,12 +23,9 @@
 // 与 examples/yolov8_seg_glassobstacle / OfflineVis 一致（640 模型 proto=160）
 #define PROTO_HEIGHT 160
 #define PROTO_WEIGHT 160
-// #define PROTO_HEIGHT 240
-// #define PROTO_WEIGHT 240
 
 #define N_CLASS_COLORS 20
 
-// class rknn_app_context_t;
 
 typedef struct
 {

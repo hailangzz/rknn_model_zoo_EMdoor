@@ -14,7 +14,6 @@
 #define NMS_THRESH 0.45
 #define BOX_THRESH 0.55
 
-// class rknn_app_context_t;
 
 typedef struct {
     image_rect_t box;

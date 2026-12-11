@@ -24,17 +24,10 @@
 #define PROTO_CHANNEL 32
 #define PROTO_HEIGHT 160
 #define PROTO_WEIGHT 160
-// #define PROTO_HEIGHT 240
-// #define PROTO_WEIGHT 240
 
-// #define PROTO_HEIGHT 240
-// #define PROTO_WEIGHT 144
-// #define PROTO_HEIGHT 320
-// #define PROTO_WEIGHT 320
 
 #define N_CLASS_COLORS 20
 
-// class rknn_app_context_t;
 
 typedef struct
 {
@@ -64,10 +57,6 @@ char *coco_cls_to_name(int cls_id);
 int post_process(rknn_app_context_t *app_ctx, rknn_output *outputs, letterbox_t *letter_box, float conf_threshold, float nms_threshold, object_detect_result_list *od_results);
 int clamp(float val, int min, int max);
 void deinit_post_process();
-// void extract_seg_mask_contours(object_detect_result_list &od_results,
-//                                int target_index,
-//                                int width, int height,
-//                                std::vector<std::vector<cv::Point>> &out_contours);
 
 void extract_seg_mask_contours(
     object_segment_result *seg, // 只操作单个目标的 seg_mask

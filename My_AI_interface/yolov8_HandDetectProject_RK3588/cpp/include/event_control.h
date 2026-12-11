@@ -1,7 +1,9 @@
-#include <cmath>  
+#pragma once
+
+#include <cmath>
 #include <algorithm>
 #include <chrono>
-#include <iostream> 
+#include <iostream>
 
 class HandDetectStateController{
 
@@ -19,7 +21,6 @@ class HandDetectStateController{
       float last_time_;             // 上次发送的时间
       float time_delay_;            // 时间延迟
 
-      // ===== 新增 =====
     std::chrono::steady_clock::time_point detect_start_time_;
 
     bool in_block_state_ = false;  // 是否处于 3 秒屏蔽
@@ -29,4 +30,3 @@ class HandDetectStateController{
     float block_duration_s_;         // 屏蔽持续 3 秒
 
 };
-

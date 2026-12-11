@@ -6,9 +6,7 @@
 #include <iostream>
 #include "debug.h"
 
-// =====================================================
 // 递归创建目录（mkdir -p）
-// =====================================================
 
 static bool createDirectories(
     const std::string &path)
@@ -61,9 +59,7 @@ static bool createDirectories(
     return true;
 }
 
-// =====================================================
 // Constructor
-// =====================================================
 
 Debug::Debug(
     const std::string &debug_image_save_path,
@@ -128,50 +124,12 @@ std::string Debug::generateFileName(const std::string &tag)
     return oss.str();
 }
 
-// void Debug::saveIfDetected(const cv::Mat& image, const std::string& tag)
-// {
-
-//     if (!is_save_debug_image_ || image.empty()) {
-//         return;
-//     }
-
-//     std::lock_guard<std::mutex> lock(mutex_);
-
-//     std::string filename = generateFileName(tag);
 
 //     try {
-//         cv::imwrite(filename, image);
-//         std::cout << "[DebugImageSaver] saved: " << filename << std::endl;
-//     }
-//     catch (const std::exception& e) {
-//         std::cerr << "[DebugImageSaver] save failed: " << e.what() << std::endl;
-//     }
-// }
 
-// void Debug::saveIfDetected(const cv::Mat& image, const std::string& tag)
-// {
-//     if (!is_save_debug_image_ || image.empty()) return;
-
-//     if (!image.isContinuous()) {
-//         std::cerr << "[Debug] image not continuous!" << std::endl;
-//         return;
-//     }
-
-//     std::lock_guard<std::mutex> lock(mutex_);
-
-//     std::string filename = generateFileName(tag);
 
 //     image_buffer_t buf;
-//     memset(&buf, 0, sizeof(buf));
 
-//     buf.width = image.cols;
-//     buf.height = image.rows;
-//     buf.format = IMAGE_FORMAT_RGB888;
-//     buf.size = image.total() * image.elemSize();
-//     buf.virt_addr = (unsigned char*)image.data;
-
-//     write_image(filename.c_str(), &buf);
-// }
 
 void Debug::saveIfDetected(const cv::Mat &image, const std::string &tag)
 {
@@ -179,7 +137,6 @@ void Debug::saveIfDetected(const cv::Mat &image, const std::string &tag)
     if (!is_save_debug_image_ || image.empty())
         return;
 
-    // ================= 限频控制 =================
     int64_t now_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now().time_since_epoch())
@@ -194,7 +151,6 @@ void Debug::saveIfDetected(const cv::Mat &image, const std::string &tag)
 
     last_save_time_ms_ = now_ms;
 
-    // ================= 安全检查 =================
     if (!image.isContinuous())
     {
         std::cerr << "[Debug] image not continuous!" << std::endl;

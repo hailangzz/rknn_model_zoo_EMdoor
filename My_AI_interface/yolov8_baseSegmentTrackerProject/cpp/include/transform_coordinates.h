@@ -1,3 +1,4 @@
+#pragma once
 
 #include <cmath>
 #include <iostream>
@@ -75,9 +76,7 @@ public:
         for (auto& det : detections)
             det.track_id = -1;
 
-        // ---------------------------
         // 1️⃣ 预测轨迹（简单匀速模型）
-        // ---------------------------
         for (auto& track : tracks)
         {
             track.box.x += track.velocity.x;
@@ -86,9 +85,7 @@ public:
 
         std::vector<bool> matched_det(detections.size(), false);
 
-        // ---------------------------
         // 2️⃣ 匹配（IoU + 中心点）
-        // ---------------------------
         for (auto& track : tracks)
         {
             float best_score = 0;
@@ -144,9 +141,7 @@ public:
             track.lost_frames++;
         }
 
-        // ---------------------------
         // 3️⃣ 新建track
-        // ---------------------------
         for (int i = 0; i < detections.size(); i++)
         {
             if (!matched_det[i])
@@ -163,9 +158,7 @@ public:
             }
         }
 
-        // ---------------------------
         // 4️⃣ 删除丢失track
-        // ---------------------------
         tracks.erase(
             std::remove_if(tracks.begin(), tracks.end(),
                 [](Track& t)
@@ -175,9 +168,7 @@ public:
             tracks.end()
         );
 
-        // ---------------------------
         // 5️⃣ 限制track数量（防爆）
-        // ---------------------------
         if (tracks.size() > 50)
         {
             tracks.erase(tracks.begin());
@@ -188,9 +179,7 @@ private:
     std::vector<Track> tracks;
     int next_id;
 
-    // ---------------------------
     // 工具函数
-    // ---------------------------
 
     cv::Rect2f toRect(const ObjectCameraDetectResult& det)
     {

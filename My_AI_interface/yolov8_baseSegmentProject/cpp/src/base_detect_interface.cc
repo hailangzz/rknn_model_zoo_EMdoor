@@ -1,3 +1,4 @@
+#include "debug.h"
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -11,23 +12,27 @@ static DetectContext g_ctx;
 bool base_model_init(const char* config_path)
 {
     if (g_ctx.initialized) {
-        printf("carpet model already initialized");
+        printf("base model already initialized\n");
         return true;
     }
     std::string config_file_path(config_path);
     g_ctx.config = readConfig(config_file_path);
+    if (g_ctx.config.model_path.empty())
+    {
+        printf("config load failed or model_path empty: %s\n", config_path);
+        return false;
+    }
     init_post_process();
 
     g_ctx.detector = new Detector(g_ctx.config);
     g_ctx.camera_params = new CameraParameters(g_ctx.config);
-    
+
     g_ctx.initialized = true;
 
-    printf("carpet_model_init success");
+    printf("base_model_init success\n");
     return true;
 }
 
-// ================= 保存结果图像 =================
 static int save_index = 0;   // 静态自增计数器
 
 const char* save_dir = "./result_images";
@@ -90,14 +95,13 @@ bool base_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResult>
 
         object_detect_result* det = &od_results.results[i];
         object_segment_result*seg = &od_results.results_seg[i];
-        ObjectCameraDetectResult one;        
+        ObjectCameraDetectResult one;
 
         std::vector<std::vector<cv::Point>> contours_mark_point;   // 存储轮廓点集
         std::vector<std::vector<cv::Point>> contours_mark_point_smoothed;   // 存储轮廓点集（平滑后）
         std::vector<std::vector<cv::Point>> contours_mark_point_filtered;   // 存储过滤后的轮廓点集
-        
+
         //获取模型推理，mark轮廓点集数组信息。
-        // extract_seg_mask_contours(od_results, i, src_image.width, src_image.height, contours_mark_point);
         // 获取 mask 轮廓
         extract_seg_mask_contours(seg, src_image.width, src_image.height, contours_mark_point);
 
@@ -105,60 +109,44 @@ bool base_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResult>
         for (const auto& contour : contours_mark_point) {
             total_points += contour.size();
         }
-        printf("det[%d] filtered total points = %d\n", i, total_points);
+        AI_DETECT_LOG("det[%d] filtered total points = %d\n", i, total_points);
 
         filter_mask_contours(contours_mark_point, contours_mark_point_filtered); // 过滤轮廓点集（去除小面积、长宽比异常的轮廓）
-        // one.object_contours_mark_point = contours_mark_point;     // 边界点数组赋值
 
         contours_mark_point_smoothed.resize(contours_mark_point_filtered.size());   // 防止数组越界
         for (size_t j = 0; j < contours_mark_point_filtered.size(); j++)
         {
             smoothContour(contours_mark_point_filtered[j], contours_mark_point_smoothed[j]);
         }
-        
+
         // 👉 存储
         one.object_contours_mark_point = contours_mark_point_filtered;
-        
+
         memset(&det->camera_coordinates, 0, sizeof(box_camera_coordinates)); //初始化
 
-        
 
         // 坐标转换 （转换为，原始未矫正的，xyz尺寸值）
         g_ctx.camera_params->ObjectboxToCameraXYZ(det, contours_mark_point_filtered);
-        
-        
+
+
         fillCameraDetectResult(det, one, g_ctx.config); // 结果值填充
 
         // // 安全打印
-        // auto &coord = det->camera_coordinates;
-        // printf("Left Bottom: X=%f Y=%f Z=%f\n",
-        //     coord.left_bottom.X, coord.left_bottom.Y, coord.left_bottom.Z);
-        // printf("Right Bottom: X=%f Y=%f Z=%f\n",
-        //     coord.right_bottom.X, coord.right_bottom.Y, coord.right_bottom.Z);
-        // printf("Right Top: X=%f Y=%f Z=%f\n",
-        //     coord.right_top.X, coord.right_top.Y, coord.right_top.Z);
-        // printf("Left Top: X=%f Y=%f Z=%f\n",
-        //     coord.left_top.X, coord.left_top.Y, coord.left_top.Z);
-        // printf("%d\n", det->box.left);
-        // printf("%d\n", det->box.top);
-        // printf("%d\n", det->box.right);
-        // printf("%d\n", det->box.bottom);
 
-        results.push_back(one); 
+        results.push_back(one);
 
         // 边框合法性校验：
         ObjectSize3D size;
         if (calcObjectSizeByAverage(one, size)) {
-            // printf("Object size: width=%.3f m, height=%.3f m\n", size.width, size.height);
         }
     }
 
     // 调试输出
     // 打印总数量
-    printf("od_results.count: %d\n", od_results.count);
+    AI_DETECT_LOG("od_results.count: %d\n", od_results.count);
     for (int i = 0; i < od_results.count; i++) {
         auto& det = results[i];
-        printf("det.cls_id:%d, det.prop:%f\n", det.cls_id, det.prop);
+        AI_DETECT_LOG("det.cls_id:%d, det.prop:%f\n", det.cls_id, det.prop);
     }
 
     // 👉 ⭐⭐⭐ 释放检测结果内存占用 ⭐⭐⭐
@@ -170,7 +158,7 @@ bool base_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResult>
             od_results.results_seg[i].seg_mask = NULL;
         }
     }
-    
+
 
     free(src_image.virt_addr);
 
@@ -191,6 +179,5 @@ void base_model_release()
     g_ctx.camera_params = nullptr;
     g_ctx.initialized = false;
 
-    printf("carpet_model_release finished");
+    printf("base_model_release finished\n");
 }
-

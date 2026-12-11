@@ -1,5 +1,17 @@
 #pragma once
 
+
+#ifndef AI_DETECT_VERBOSE
+#define AI_DETECT_LOG(...) ((void)0)
+#else
+#define AI_DETECT_LOG(...) printf(__VA_ARGS__)
+#endif
+
+#ifndef AI_SEG_MASK_DEBUG
+#define AI_SEG_MASK_PRINTF(...) ((void)0)
+#else
+#define AI_SEG_MASK_PRINTF(...) printf(__VA_ARGS__)
+#endif
 #include <string>
 #include <opencv2/opencv.hpp>
 #include <sys/stat.h>

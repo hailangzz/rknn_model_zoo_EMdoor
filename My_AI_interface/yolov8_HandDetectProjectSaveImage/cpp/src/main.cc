@@ -1,31 +1,22 @@
-// Copyright (c) 2023 by Rockchip Electronics Co., Ltd. All Rights Reserved.
-//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
-//
 //     http://www.apache.org/licenses/LICENSE-2.0
-//
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-/*-------------------------------------------
                 Includes
--------------------------------------------*/
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "yolov8_detect.h"
-// #include "image_utils.h"
-// #include "file_utils.h"
 #include "image_drawing.h"
 #include "transform_coordinates.h"
-// #include "carpet_detect_interface.h"
 
 #if defined(RV1106_1103)
 #include "dma_alloc.hpp"
@@ -35,9 +26,7 @@
 
 double __get_us(struct timeval t) { return (t.tv_sec * 1000000 + t.tv_usec); }
 
-/*-------------------------------------------
                   Main Function
--------------------------------------------*/
 int main(int argc, char **argv)
 {
     struct timeval start_time, stop_time;
@@ -103,7 +92,6 @@ int main(int argc, char **argv)
         draw_rectangle(&src_image, x1, y1, x2 - x1, y2 - y1, COLOR_BLUE, 3);
 
         printf("finish draw_rectangle!!!!! \n");
-        // camera_parameters.ObjectboxToCameraXYZ(od_results.results[i].box, od_results.results[i].camera_coordinates);
         camera_parameters.ObjectboxToCameraXYZ(det_result->box, det_result->camera_coordinates);
 
         sprintf(text, "%s %.1f%%", coco_cls_to_name(det_result->cls_id), det_result->prop * 100);

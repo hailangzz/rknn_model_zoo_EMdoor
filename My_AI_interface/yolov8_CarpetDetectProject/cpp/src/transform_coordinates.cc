@@ -80,9 +80,7 @@ bool CameraParameters::pixelToCameraXYZGround(
     float v_scaled,
     single_pixel_camera_coordinates &camera_coordinates)
 {
-    // =========================================================
     // 0. 参数合法性检查
-    // =========================================================
     if (orig_width <= 0 || orig_height <= 0)
     {
         fprintf(stderr,
@@ -109,9 +107,7 @@ bool CameraParameters::pixelToCameraXYZGround(
         return false;
     }
 
-    // =========================================================
     // 1. resize 比例
-    // =========================================================
     const float scale_x =
         static_cast<float>(det_width) /
         static_cast<float>(orig_width);
@@ -128,9 +124,7 @@ bool CameraParameters::pixelToCameraXYZGround(
         return false;
     }
 
-    // =========================================================
     // 2. 检测图 -> 原图
-    // =========================================================
     const float u = u_scaled / scale_x;
     const float v = v_scaled / scale_y;
 
@@ -141,9 +135,7 @@ bool CameraParameters::pixelToCameraXYZGround(
         return false;
     }
 
-    // =========================================================
     // 3. 构建局部内参
-    // =========================================================
     const float fx_ = fx / scale_x;
     const float fy_ = fy / scale_y;
     const float cx_ = cx / scale_x;
@@ -162,9 +154,7 @@ bool CameraParameters::pixelToCameraXYZGround(
          D_1, D_2, D_3,
          D_4, D_5, D_6, D_7);
 
-    // =========================================================
     // 4. 去畸变
-    // =========================================================
     std::vector<cv::Point2f> src(1), dst;
 
     src[0] = cv::Point2f(u, v);
@@ -202,16 +192,12 @@ bool CameraParameters::pixelToCameraXYZGround(
         return false;
     }
 
-    // =========================================================
     // 5. 相机坐标系单位射线
-    // =========================================================
     const float Xc = xn;
     const float Yc = yn;
     const float Zc = 1.0f;
 
-    // =========================================================
     // 6. pitch 旋转
-    // =========================================================
     const float cos_p = std::cos(pitch);
     const float sin_p = std::sin(pitch);
 
@@ -231,9 +217,7 @@ bool CameraParameters::pixelToCameraXYZGround(
         return false;
     }
 
-    // =========================================================
     // 7. 与地面求交
-    // =========================================================
     if (std::fabs(Yw) < 1e-6f)
     {
         fprintf(stderr,
@@ -252,9 +236,7 @@ bool CameraParameters::pixelToCameraXYZGround(
         return false;
     }
 
-    // =========================================================
     // 8. 输出结果
-    // =========================================================
     camera_coordinates.X = -(t * Xw);
     camera_coordinates.Y = 0.0f;
     camera_coordinates.Z = -(t * Zw);
@@ -315,9 +297,7 @@ bool CameraParameters::XYZGroundTopixel(
     float k5 = D_6;
     float k6 = D_7;
 
-    // =========================================================
     // 归一化坐标
-    // =========================================================
     float x = P.X / P.Z;
     float y = P.Y / P.Z;
 
@@ -328,9 +308,7 @@ bool CameraParameters::XYZGroundTopixel(
     float r10 = r8 * r2;
     float r12 = r10 * r2;
 
-    // =========================================================
     // 径向畸变
-    // =========================================================
     float radial_factor =
         1 +
         k1 * r2 +
@@ -343,9 +321,7 @@ bool CameraParameters::XYZGroundTopixel(
     float x_radial = x * radial_factor;
     float y_radial = y * radial_factor;
 
-    // =========================================================
     // 切向畸变
-    // =========================================================
     float x_prime =
         x_radial +
         2 * p1 * x * y +
@@ -375,9 +351,7 @@ bool CameraParameters::ObjectboxToCameraXYZ(
     image_rect_t object_rect,
     box_camera_coordinates &camera_coordinates)
 {
-    // =========================================================
     // 1. bbox 合法性检查
-    // =========================================================
     if (object_rect.left >= object_rect.right ||
         object_rect.top >= object_rect.bottom)
     {
@@ -387,17 +361,13 @@ bool CameraParameters::ObjectboxToCameraXYZ(
         return false;
     }
 
-    // =========================================================
     // 2. 初始化
-    // =========================================================
     camera_coordinates.left_top = {};
     camera_coordinates.right_top = {};
     camera_coordinates.right_bottom = {};
     camera_coordinates.left_bottom = {};
 
-    // =========================================================
     // 3. 四角坐标转换
-    // =========================================================
     if (!pixelToCameraXYZGround(
             object_rect.left,
             object_rect.top,
@@ -434,9 +404,7 @@ bool CameraParameters::ObjectboxToCameraXYZ(
                 "[ERROR] left_bottom failed\n");
     }
 
-    // =========================================================
     // 4. 边缘采样
-    // =========================================================
     constexpr int edge_sample_num = 5;
 
     constexpr int MAX_EDGE_POINTS =
@@ -507,9 +475,7 @@ bool CameraParameters::ObjectboxToCameraXYZ(
         object_rect.left,
         object_rect.top);
 
-    // =========================================================
     // 5. debug 打印
-    // =========================================================
     printf("\n========== Camera Coordinates ==========\n");
 
     printf("left_top     : X=%.3f Y=%.3f Z=%.3f\n",

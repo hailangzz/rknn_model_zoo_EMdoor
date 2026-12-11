@@ -1,4 +1,3 @@
-// yolov8_api.h
 #pragma once
 #include <opencv2/opencv.hpp>
 
@@ -7,7 +6,6 @@
 
 #include <vector>
 
-/* ================= box ================= */
 
 typedef struct
 {
@@ -46,7 +44,6 @@ bool base_model_init(
 // 供 ROS 节点校验 ABI：必须与 sizeof(ObjectCameraDetectResult) 一致，否则会 segfault
 size_t base_detect_result_sizeof();
 
-/* ================= 运行时热加载 cfg（不重载模型） ================= */
 
 bool base_reload_runtime_config();
 
@@ -58,13 +55,11 @@ bool base_get_glassobstacle_inspection_enable_ctrl_by_cfg();
 
 bool base_get_glassobstacle_inspection_enable();
 
-/* ================= 普通推理 ================= */
 
 bool real_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results);
 
-/* ================= 带位姿采样推理 ================= */
 
 bool base_detect_infer(
     const cv::Mat &img,
@@ -72,6 +67,5 @@ bool base_detect_infer(
     const Eigen::Vector3d &position,
     const Eigen::Quaterniond &q);
 
-/* ================= 释放 ================= */
 
 void base_model_release();
