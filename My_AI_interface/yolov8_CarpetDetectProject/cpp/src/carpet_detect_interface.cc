@@ -34,6 +34,10 @@ bool carpet_model_init(const char *config_path)
     g_ctx.camera_params = new CameraParameters(g_ctx.config);
     g_ctx.debuger = new Debug(g_ctx.config.save_debug_images_path, g_ctx.config.is_save_debug_images, g_ctx.config.fps_limit);
 
+
+    g_ctx.debuger->checkRootDiskSpace();
+    g_ctx.debuger->removeExpiredDirectories(
+        g_ctx.config.save_debug_images_path);
     g_ctx.initialized = true;
 
     printf("carpet_model_init success\n");

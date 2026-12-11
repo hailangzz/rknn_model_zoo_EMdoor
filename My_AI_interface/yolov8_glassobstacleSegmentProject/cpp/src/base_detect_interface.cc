@@ -33,6 +33,16 @@ bool base_model_init(const char *config_path)
 
     g_ctx.debuger = new Debug(g_ctx.config.save_debug_images_path, g_ctx.config.is_save_debug_images, g_ctx.config.fps_limit);
 
+
+    // 检查设备本地存储空间：剩余 < 5GB 时停止图像存储
+    g_ctx.debuger->checkRootDiskSpace();
+
+    // 按日期清理过期存图目录
+    g_ctx.debuger->removeExpiredDirectories(
+        g_ctx.config.save_debug_images_path);
+
+    g_ctx.debuger->removeExpiredDirectories(
+        g_ctx.config.save_images_path_spatial_location_val);
     // ========================================================
     // 清理普通 debug 图片
     g_ctx.debuger->removeExpiredDirectories(
@@ -109,6 +119,10 @@ bool base_reload_runtime_config()
     {
         g_ctx.debuger->setSaveDebugImages(new_cfg.is_save_debug_images);
         g_ctx.debuger->setFpsLimit(new_cfg.fps_limit);
+        if (new_cfg.is_save_debug_images)
+        {
+            g_ctx.debuger->checkRootDiskSpace();
+        }
     }
 
     printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d glass_enable=%d score=%.3f max_dist=%.2f edge_z_max=%.2f fps=%d\n",

@@ -32,13 +32,22 @@ public:
     void saveRgbFrame(const AndroidImageNV21& img);
     void saveRgbFrameDetect(image_buffer_t* img,std::vector<object_detect_result>& results);
 
+    void removeExpiredDirectories(const std::string &root_path);
+    bool checkRootDiskSpace();
+
 private:
+    int keep_days_ = 5;
+    std::string getCurrentDate();
+    bool createDirectoryRecursive(const std::string &path);
+    bool removeDirectoryRecursive(const std::string &path);
+
     bool ensureDirectory(const std::string& dir);
     std::string generateFileName();
     cv::Mat plotDetectBoxsMat(cv::Mat & image_mat,const std::vector<object_detect_result>& boxes);
     void drawPalmBoxes(cv::Mat& image, const std::vector<object_detect_result>& boxes);
 private:
     std::string save_dir_;
+    bool is_save_debug_image_ = true;
     int frame_count_;
     std::mutex save_mutex_; 
 };
