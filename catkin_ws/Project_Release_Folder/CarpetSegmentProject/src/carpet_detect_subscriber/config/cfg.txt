@@ -6,7 +6,7 @@ task_name=carpet_detect
 model_path=./model/carpet-seg_v001_date_20260928_yolov8s_p0.89-r0.90-map0.88_release-20260930.rknn
 input_width=640
 input_height=640
-score_threshold=0.5f
+score_threshold=0.69f
 
 //检测帧数阈值（跨帧确认：命中+1/未命中-1，达到 ceil(N/2) 才对外输出，用于抑制闪帧误检）
 max_frame_threshold=3
