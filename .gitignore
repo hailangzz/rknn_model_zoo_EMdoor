@@ -1,4 +1,4 @@
-*.rknn
+#*.rknn
 *.pt
 *.torchscript
 *.onnx
