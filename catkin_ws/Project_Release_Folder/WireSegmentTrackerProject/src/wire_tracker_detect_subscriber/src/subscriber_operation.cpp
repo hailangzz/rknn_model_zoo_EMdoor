@@ -32,7 +32,7 @@ void appendCoordsToFile(
 
 
 
-BaseDetectNode::BaseDetectNode(ros::NodeHandle& nh)        
+BaseDetectNode::BaseDetectNode(ros::NodeHandle& nh)
     {
       nh_ = nh;
       has_new_frame_ = false;
@@ -189,7 +189,7 @@ void BaseDetectNode::shutdown()
 
     if (infer_thread_.joinable())
         infer_thread_.join();
-    
+
     if (rosparam_monitor_thread_.joinable())
         rosparam_monitor_thread_.join();
 

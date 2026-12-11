@@ -35,7 +35,7 @@ void appendCoordsToFile(
 }
 
 
-BaseDetectNode::BaseDetectNode(ros::NodeHandle& nh)        
+BaseDetectNode::BaseDetectNode(ros::NodeHandle& nh)
     {
       nh_ = nh;
       has_new_frame_ = false;
@@ -133,7 +133,7 @@ void BaseDetectNode::inferenceLoop()
         /* ---------- 推理 ---------- */
         if (!base_detect_infer(img, camera_coordinates_results_))
             {
-                ROS_DEBUG("No valid object detected, skip publish");                
+                ROS_DEBUG("No valid object detected, skip publish");
                 continue;
             }
 
@@ -184,7 +184,7 @@ void BaseDetectNode::shutdown()
 
     if (infer_thread_.joinable())
         infer_thread_.join();
-    
+
     if (rosparam_monitor_thread_.joinable())
         rosparam_monitor_thread_.join();
 

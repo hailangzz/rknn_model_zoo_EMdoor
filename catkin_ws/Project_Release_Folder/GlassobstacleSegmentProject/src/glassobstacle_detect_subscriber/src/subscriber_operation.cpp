@@ -37,6 +37,7 @@ BaseDetectNode::BaseDetectNode(ros::NodeHandle &nh)
 {
     nh_ = nh;
     has_new_frame_ = false;
+    has_pose_ = false;
     running_ = true;
     infer_enable_ = false; // 默认允许推理
     nh_.param<bool>("publish_debug_image", publish_debug_image_, true);
@@ -174,7 +175,7 @@ void BaseDetectNode::poseCallback(
 //             }
 //             else
 //             {
-//                 ROS_WARN("No pose received yet.");
+//                 ROS_WARN_THROTTLE(5.0, "No pose received yet.");
 //             }
 //         }
 
@@ -257,7 +258,7 @@ void BaseDetectNode::inferenceLoop()
 
             if (!has_pose_)
             {
-                ROS_WARN("No pose received yet.");
+                ROS_WARN_THROTTLE(5.0, "No pose received yet.");
                 continue;
             }
 
@@ -267,7 +268,7 @@ void BaseDetectNode::inferenceLoop()
         /* =====================================================
          * 打印 pose
          * ===================================================== */
-        ROS_INFO(
+        ROS_DEBUG(
             "Robot Pose:\n"
             "position: [%.3f, %.3f, %.3f]\n"
             "orientation: [%.3f, %.3f, %.3f, %.3f]",
