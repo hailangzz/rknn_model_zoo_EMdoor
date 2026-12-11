@@ -42,3 +42,11 @@ source devel/setup.bash
 
 
 rostopic echo /camera_detect/object_camera_coordinates_results -n 1
+
+
+#导出所有参数（含状态）：
+rosparam dump params.yaml
+
+# 查看rosparam 变量状态
+rosparam get /task_manager/AI/carpet_inspection_enable
+rosparam get /task_manager/carpet_inspection_enable

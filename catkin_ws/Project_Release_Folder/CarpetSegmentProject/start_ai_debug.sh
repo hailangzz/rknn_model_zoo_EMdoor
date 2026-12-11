@@ -14,7 +14,7 @@ until rostopic list > /dev/null 2>&1; do
 done
 
 # 4. 设置 ROS 参数
-rosparam set /task_manager/carpet_inspection_enable true
+rosparam set /task_manager/AI/carpet_inspection_enable true
 
 # 5. 执行核心运行脚本
 exec ./install/lib/carpet_detect_subscriber/run.sh

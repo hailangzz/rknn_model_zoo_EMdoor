@@ -17,8 +17,6 @@
     sudo systemctl start ai_debug.service
 
 
-
-    
     sudo systemctl status ai_debug.service
 
 
