@@ -4,13 +4,13 @@
 # 开发仓 EMdoor/My_AI_interface 不会被改动。
 #
 # 用法:
-#   ./sync_src_from_emdoor.sh                              # 干跑同步（不写盘、不清理）
-#   ./sync_src_from_emdoor.sh --apply                      # 同步 + 默认清理
-#   ./sync_src_from_emdoor.sh --apply --strip-all-comments # 同步 + 更强清理（去掉大部分注释，保留许可证头）
-#   ./sync_src_from_emdoor.sh --apply --no-cleanup         # 只同步，不清理
-#   ./sync_src_from_emdoor.sh --cleanup-only               # 不同步，只对当前树做清理干跑
-#   ./sync_src_from_emdoor.sh --cleanup-only --apply       # 不同步，只清理并写盘
-#   ./sync_src_from_emdoor.sh --apply yolov8_CarpetSegmentProject
+#   ./My_AI_interface/sync_src_from_emdoor.sh                              # 干跑同步（不写盘、不清理）
+#   ./My_AI_interface/sync_src_from_emdoor.sh --apply                      # 同步 + 默认清理
+#   ./My_AI_interface/sync_src_from_emdoor.sh --apply --strip-all-comments # 同步 + 更强清理（去掉大部分注释，保留许可证头）
+#   ./My_AI_interface/sync_src_from_emdoor.sh --apply --no-cleanup         # 只同步，不清理
+#   ./My_AI_interface/sync_src_from_emdoor.sh --cleanup-only               # 不同步，只对当前树做清理干跑
+#   ./My_AI_interface/sync_src_from_emdoor.sh --cleanup-only --apply       # 不同步，只清理并写盘
+#   ./My_AI_interface/sync_src_from_emdoor.sh --apply yolov8_CarpetSegmentProject
 #
 set -euo pipefail
 
