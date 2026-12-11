@@ -32,7 +32,7 @@ void appendCoordsToFile(
 
 
 
-CarpetDetectNode::CarpetDetectNode(ros::NodeHandle& nh)        
+CarpetDetectNode::CarpetDetectNode(ros::NodeHandle& nh)
     {
       nh_ = nh;
       has_new_frame_ = false;
@@ -189,7 +189,7 @@ void CarpetDetectNode::shutdown()
 
     if (infer_thread_.joinable())
         infer_thread_.join();
-    
+
     if (rosparam_monitor_thread_.joinable())
         rosparam_monitor_thread_.join();
 

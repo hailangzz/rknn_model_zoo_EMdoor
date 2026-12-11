@@ -1,3 +1,5 @@
+#pragma once
+
 #include <ros/ros.h>
 #include <sensor_msgs/Image.h>
 #include <cv_bridge/cv_bridge.h>
@@ -23,9 +25,9 @@ private:
 
     /* ============ ROS 回调 ============ */
     void imageCallback(const sensor_msgs::ImageConstPtr& msg);
-    
+
     /* ============ 推理主循环 ============ */
-    void inferenceLoop();    
+    void inferenceLoop();
 
     /* ============ ROS 参数监控线程 ============ */
     void rosparamMonitorLoop();

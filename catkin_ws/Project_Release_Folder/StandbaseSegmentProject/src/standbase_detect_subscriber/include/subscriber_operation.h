@@ -1,3 +1,5 @@
+#pragma once
+
 #include <ros/ros.h>
 #include <sensor_msgs/Image.h>
 #include <sensor_msgs/CompressedImage.h>
@@ -82,5 +84,5 @@ private:
     /* ============ Pose缓存（关键修复） ============ */
     geometry_msgs::PoseWithCovarianceStamped latest_pose_;
     std::mutex pose_mutex_;
-    bool has_pose_;
+    bool has_pose_ = false;
 };
