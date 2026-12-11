@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ros/ros.h>
+#include <atomic>
 #include <sensor_msgs/Image.h>
 #include <sensor_msgs/CompressedImage.h>
 #include <cv_bridge/cv_bridge.h>
@@ -54,10 +55,10 @@ private:
 
     /* ============ 推理线程 ============ */
     std::thread infer_thread_;
-    bool running_;
+    std::atomic<bool> running_{true};
 
     /* ============ 检测开关 ============ */
-    bool infer_enable_;
+    std::atomic<bool> infer_enable_{false};
     const std::string infer_enable_param_ = "/task_manager/AI/glassobstacle_inspection_enable";
     std::thread rosparam_monitor_thread_;
 

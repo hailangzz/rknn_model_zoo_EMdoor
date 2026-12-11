@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ros/ros.h>
+#include <atomic>
 #include <sensor_msgs/Image.h>
 #include <cv_bridge/cv_bridge.h>
 #include <opencv2/opencv.hpp>
@@ -42,10 +43,10 @@ private:
 
     /* ============ 推理线程 ============ */
     std::thread infer_thread_;
-    bool running_;
+    std::atomic<bool> running_{true};
 
     /* ============ 检测功能开关 ============ */
-    std::atomic<bool> infer_enable_{false};                                           // ⭐ 改为原子变量                     // 私有推理开关
+    std::atomic<bool> infer_enable_{false};
     const std::string infer_enable_param_ = "/task_manager/AI/liquid_inspection_enable"; // ROS param 名
     std::thread rosparam_monitor_thread_;                                             // 新增：监控开关参数线程
 
