@@ -14,6 +14,7 @@
 #include <iostream>  // std::cout, std::cerr
 
 
+// ====================== 配置路径 & 读取 ======================
 static std::string& getConfigPath() {
     static std::string config_path = "./config/cfg.txt";  // 默认路径
     return config_path;
@@ -30,6 +31,7 @@ void hand_detect_set_config_path(const std::string& path) {
 
 }
 
+// ====================== 单例模块 ======================
 static Detector& getDetector()
 {
     static Detector detector(getConfig());
@@ -47,19 +49,22 @@ static DebugNv21Saver& getDebugSaver() {
     return saver;
 }
 
+// ====================== 线程安全锁 ======================
 static std::mutex detector_mutex;  // 用于保护 Detector
 static std::mutex state_mutex;     // 用于保护 HandDetectStateController
 static std::mutex debug_mutex;     // 用于保护 DebugNv21Saver
 
 struct timeval start_time, stop_time;
 
+// ====================== 手检测接口 ======================
 
 HandDetectResult hand_detect_interface(
     std::shared_ptr<cv::Mat> image_object_input,
     HandDetectCameraInfo camera_info,
     bool is_save_images
 ) {
-    try {
+    try {        
+        // ---------- 1. 输入检查 ----------
         if (!image_object_input || image_object_input->empty()) {
             LOGE("Invalid Mat input!");
             return HandDetectResult::NoHand;
@@ -78,6 +83,7 @@ HandDetectResult hand_detect_interface(
         HandDetectStateController& state = getState();
         bool hand_detect_event_result = false;
 
+        // ---------- 2. 构建 image_buffer_t ----------
         image_buffer_t img_buf{};
         img_buf.width  = width;
         img_buf.height = height;
@@ -92,7 +98,7 @@ HandDetectResult hand_detect_interface(
 
         {
             std::lock_guard<std::mutex> lock(detector_mutex);
-            is_exist_hand = detector.infer_nv21_image_data(img_buf);
+            is_exist_hand = detector.infer_nv21_image_data(img_buf); 
             // 👉 建议改名 infer_rgb_image_data
         }
 
@@ -117,15 +123,17 @@ HandDetectResult hand_detect_interface(
             center_y = getConfig().bottom_center_y;
             axes_w   = getConfig().bottom_axes_w;
             axes_h   = getConfig().bottom_axes_h;
-        }
+        }        
         else {
             LOGE("Unknown camera_info!");
             return HandDetectResult::NoHand;
         }
+        // printf("center_x=%f, center_y=%f, axes_w=%f, axes_h=%f\n", center_x, center_y, axes_w, axes_h);
+        // ---------- 3. 区域过滤 ----------
         std::vector<object_detect_result> filtered_results;
         {
             std::lock_guard<std::mutex> lock(detector_mutex);
-            for (const auto& obj : detector.object_detect_result_list_)
+            for (const auto& obj : detector.object_detect_result_list_) 
                 {
                     const image_rect_t& box = obj.box;
 
@@ -142,7 +150,7 @@ HandDetectResult hand_detect_interface(
 
                     if (valid)
                         filtered_results.push_back(obj);
-                }
+                }          
         }
 
         {
@@ -164,3 +172,4 @@ HandDetectResult hand_detect_interface(
 void print_version() {
     std::cout << "version info: HandDetect:1.0.0  2026-02-02_21-56-35"<< std::endl;
 }
+

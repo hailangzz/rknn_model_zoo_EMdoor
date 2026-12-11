@@ -6,7 +6,9 @@
 #include <unistd.h>
 #include "image_drawing.h"
 
+// carpet_detect_interface.cpp
 static DetectContext g_ctx;
+
 
 
 inline float estimateDistance(float x)
@@ -14,6 +16,7 @@ inline float estimateDistance(float x)
     float polyfit_result;
     polyfit_result = g_ctx.config.camera_z_axle_top_resize_rate * x;
     polyfit_result = g_ctx.config.camera_z_axle_polyfit_w0 * x * x + g_ctx.config.camera_z_axle_polyfit_w1 * x + g_ctx.config.camera_z_axle_polyfit_w2;
+    // y = 0.2220 x^2 + 0.8531 x + 0.1568
     return polyfit_result;
 }
 
@@ -31,12 +34,17 @@ bool carpet_model_init(const char* config_path)
     g_ctx.camera_params = new CameraParameters(g_ctx.config);
     g_ctx.debuger = new Debug(g_ctx.config.save_debug_images_path,g_ctx.config.is_save_debug_images,g_ctx.config.fps_limit);
 
+
+    g_ctx.debuger->checkRootDiskSpace();
+    g_ctx.debuger->removeExpiredDirectories(
+        g_ctx.config.save_debug_images_path);
     g_ctx.initialized = true;
 
     printf("carpet_model_init success\n");
     return true;
 }
 
+// ================= 保存结果图像 =================
 static int save_index = 0;   // 静态自增计数器
 
 const char* save_dir = "./result_images";
@@ -99,34 +107,43 @@ bool carpet_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResul
 
     printf("box_max_prop = std::numeric_limits<float>::lowest();");
 
+    // ================= 统计 =================
     float box_max_prop = std::numeric_limits<float>::lowest();
     // 遍历检测结果
     for (int i = 0; i < od_results.count; i++) {
         object_detect_result* det = &od_results.results[i];
         ObjectCameraDetectResult one;
 
+        // ---------- 最大置信度 ----------
         box_max_prop = std::max(box_max_prop, det->prop);
 
         // 坐标转换 （转换为，原始未矫正的，xyz尺寸值）
         g_ctx.camera_params->ObjectboxToCameraXYZ(det->box, det->camera_coordinates);
 
         one.prop   = det->prop;
+        // one.cls_id = det->cls_id;   //模型输出的目标类别
         one.cls_id = g_ctx.config.CARPET_AREA;               // 同建图同事，确认的地毯区域目标ID，用于定义建图时的重要程度
 
         one.coords[0].X = det->camera_coordinates.left_top.X;
         one.coords[0].Y = det->camera_coordinates.left_top.Y;
+        // one.coords[0].Z = det->camera_coordinates.left_top.Z;
+        // one.coords[0].Z = det->camera_coordinates.left_top.Z*g_ctx.config.camera_z_axle_top_resize_rate;
         one.coords[0].Z = estimateDistance(det->camera_coordinates.left_top.Z);
 
         one.coords[1].X = det->camera_coordinates.right_top.X;
         one.coords[1].Y = det->camera_coordinates.right_top.Y;
+        // one.coords[1].Z = det->camera_coordinates.right_top.Z;
+        // one.coords[1].Z = det->camera_coordinates.right_top.Z*g_ctx.config.camera_z_axle_top_resize_rate;
         one.coords[1].Z = estimateDistance(det->camera_coordinates.right_top.Z);
 
         one.coords[2].X = det->camera_coordinates.right_bottom.X;
         one.coords[2].Y = det->camera_coordinates.right_bottom.Y;
+        // one.coords[2].Z = det->camera_coordinates.right_bottom.Z;
         one.coords[2].Z = estimateDistance(det->camera_coordinates.right_bottom.Z);
 
         one.coords[3].X = det->camera_coordinates.left_bottom.X;
         one.coords[3].Y = det->camera_coordinates.left_bottom.Y;
+        // one.coords[3].Z = det->camera_coordinates.left_bottom.Z;
         one.coords[3].Z = estimateDistance(det->camera_coordinates.left_bottom.Z);
 
         one.target_box.top    = det->box.top;
@@ -134,6 +151,7 @@ bool carpet_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResul
         one.target_box.left   = det->box.left;
         one.target_box.right  = det->box.right;
 
+        // ===== 新增：edge 目标框，边界线处 采样点 =====
 
         for (int index = 0; index < 20; ++index) {
             const auto& src = det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates[index];
@@ -155,14 +173,20 @@ bool carpet_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResul
 
         ObjectSize3D size;
         if (calcObjectSizeByAverage(one, size)) {
+            // printf("Object size: width=%.3f m, height=%.3f m\n", size.width, size.height);
         }
     }
 
+    // ================= Debug 保存 =================
     if (g_ctx.debuger && box_max_prop > g_ctx.config.debug_score_threshold) {
         g_ctx.debuger->saveIfDetected(img, "hand_detect");
     }
 
     // // 调试输出
+    // for (int i = 0; i < od_results.count; i++) {
+    //     auto& det = results[i];
+    //     printf("det.cls_id:%d, det.prop:%f\n", det.cls_id, det.prop);
+    // }
 
     free(src_image.virt_addr);
 
@@ -171,28 +195,86 @@ bool carpet_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResul
 }
 
 
+
+// bool carpet_detect_infer(const cv::Mat& img)
+// {
+//     if (!g_ctx.initialized || img.empty()) {
+//         printf("model not initialized or empty image\n");
+//         return false;
+//     }
+
 //     // 确保图像连续存储
+//     cv::Mat input_img = img.isContinuous() ? img : img.clone();
 
 //     // OpenCV 默认 BGR，YOLOv8 model 需要 RGB
+//     cv::Mat img_rgb;
+//     cv::cvtColor(input_img, img_rgb, cv::COLOR_BGR2RGB);
 
 //     // 准备 image_buffer_t
 //     image_buffer_t src_image;
+//     memset(&src_image, 0, sizeof(image_buffer_t));
 //     size_t img_size = img_rgb.total() * img_rgb.elemSize();
+//     src_image.virt_addr = (unsigned char*)malloc(img_size);
+//     if (!src_image.virt_addr) {
+//         printf("malloc failed\n");
+//         return false;
+//     }
+//     memcpy(src_image.virt_addr, img_rgb.data, img_size);
 
+//     src_image.width  = img_rgb.cols;
+//     src_image.height = img_rgb.rows;
+//     src_image.format = IMAGE_FORMAT_RGB888;
+//     src_image.size   = img_size;
 
 //     // YOLOv8 推理
 //     object_detect_result_list od_results;
+//     int ret = g_ctx.detector->inference_yolov8_model(&src_image, &od_results);
+//     if (ret != 0) {
+//         printf("yolov8 inference failed\n");
+//         free(src_image.virt_addr);
+//         return false;
+//     }
 
 //     // 可选：坐标转换
+//     for (int i = 0; i < od_results.count; i++) {
+//         auto& det = od_results.results[i];
+//         g_ctx.camera_params->ObjectboxToCameraXYZ(det.box, det.camera_coordinates);
+//     }
 
 //     // 绘制检测框和文字
 //     char text[256];
+//     for (int i = 0; i < od_results.count; i++) {
 //         object_detect_result *det_result = &(od_results.results[i]);
+//         printf("%s @ (%d %d %d %d) %.3f\n",
+//                coco_cls_to_name(det_result->cls_id),
+//                det_result->box.left, det_result->box.top,
+//                det_result->box.right, det_result->box.bottom,
+//                det_result->prop);
 
+//         int x1 = det_result->box.left;
+//         int y1 = det_result->box.top;
+//         int x2 = det_result->box.right;
+//         int y2 = det_result->box.bottom;
+
+//         draw_rectangle(&src_image, x1, y1, x2 - x1, y2 - y1, COLOR_BLUE, 3);
+
+//         sprintf(text, "%s %.1f%%", coco_cls_to_name(det_result->cls_id), det_result->prop * 100);
+//         draw_text(&src_image, text, x1, y1 - 20, COLOR_RED, 10);
+//     }
 
 //     // 保存结果图像
+//     if (access(save_dir, F_OK) != 0) {
+//         mkdir(save_dir, 0755);
+//     }
 
 //     char save_path[256];
+//     snprintf(save_path, sizeof(save_path), "%s/out_%06d.png", save_dir, save_index++);
+//     write_image(save_path, &src_image);
+//     printf("save result image: %s\n", save_path);
+
+//     free(src_image.virt_addr);
+//     return true;
+// }
 
 
 void carpet_model_release()
@@ -214,3 +296,4 @@ void carpet_model_release()
 
     printf("carpet_model_release finished\n");
 }
+

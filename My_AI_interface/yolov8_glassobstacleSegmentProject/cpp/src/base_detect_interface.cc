@@ -33,6 +33,17 @@ bool base_model_init(const char *config_path)
 
     g_ctx.debuger = new Debug(g_ctx.config.save_debug_images_path, g_ctx.config.is_save_debug_images, g_ctx.config.fps_limit);
 
+
+    // 检查设备本地存储空间：剩余 < 5GB 时停止图像存储
+    g_ctx.debuger->checkRootDiskSpace();
+
+    // 按日期清理过期存图目录
+    g_ctx.debuger->removeExpiredDirectories(
+        g_ctx.config.save_debug_images_path);
+
+    g_ctx.debuger->removeExpiredDirectories(
+        g_ctx.config.save_images_path_spatial_location_val);
+    // ========================================================
     // 清理普通 debug 图片
     g_ctx.debuger->removeExpiredDirectories(
         g_ctx.config.save_debug_images_path);
@@ -108,6 +119,10 @@ bool base_reload_runtime_config()
     {
         g_ctx.debuger->setSaveDebugImages(new_cfg.is_save_debug_images);
         g_ctx.debuger->setFpsLimit(new_cfg.fps_limit);
+        if (new_cfg.is_save_debug_images)
+        {
+            g_ctx.debuger->checkRootDiskSpace();
+        }
     }
 
     printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d glass_enable=%d score=%.3f max_dist=%.2f edge_z_max=%.2f fps=%d\n",
@@ -139,14 +154,18 @@ bool base_get_glassobstacle_inspection_enable()
     return g_ctx.config.glassobstacle_inspection_enable;
 }
 
+// ============================================================
 // 原始推理接口
+// ============================================================
 bool real_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results)
 {
     results.clear();
 
+    // ========================================================
     // 安全检查
+    // ========================================================
 
     if (!g_ctx.initialized ||
         !g_ctx.detector ||
@@ -160,7 +179,9 @@ bool real_detect_infer(
     // 若节点与 .so 使用了不同版本的 ObjectCameraDetectResult，push_back 会直接把堆写坏
     // 这里无法读取“调用方 sizeof”，只能在节点侧用 base_detect_result_sizeof() 比对
 
+    // ========================================================
     // Mat处理
+    // ========================================================
 
     cv::Mat img_rgb;
 
@@ -188,7 +209,9 @@ bool real_detect_infer(
         img_rgb = img_rgb.clone();
     }
 
+    // ========================================================
     // 构造输入
+    // ========================================================
 
     image_buffer_t src_image;
 
@@ -227,7 +250,9 @@ bool real_detect_infer(
     src_image.size =
         buffer_size;
 
+    // ========================================================
     // 推理
+    // ========================================================
 
     object_detect_result_list od_results;
 
@@ -254,7 +279,9 @@ bool real_detect_infer(
     std::vector<std::vector<cv::Point>> debug_all_contours;
     std::vector<int> debug_all_cls_ids;
 
+    // ========================================================
     // 统计
+    // ========================================================
 
     float box_max_prop = 0.0f;
 
@@ -270,7 +297,9 @@ bool real_detect_infer(
             od_results);
     }
 
+    // ========================================================
     // 遍历检测结果
+    // ========================================================
 
     for (int i = 0; i < od_results.count; i++)
     {
@@ -303,8 +332,10 @@ bool real_detect_infer(
 
         ObjectCameraDetectResult one;
 
+        // ====================================================
         // OfflineVis：融合下边缘线（拟合 ∩ mask 下沿重合段）
         // 作为 mark 输出；失败则回退框底边
+        // ====================================================
 
         std::vector<cv::Point> bottom_line;
         bool ok = extractStableGlassBottomLineFromMask(
@@ -412,7 +443,9 @@ bool real_detect_infer(
         }
     }
 
+    // ========================================================
     // Debug保存
+    // ========================================================
 
     if (g_ctx.debuger) // 调试模式下
     {
@@ -450,7 +483,9 @@ bool real_detect_infer(
         }
     }
 
+    // ========================================================
     // Debug输出
+    // ========================================================
 
     AI_DETECT_LOG("od_results.count: %d, kept: %zu\n",
            od_results.count,
@@ -470,7 +505,9 @@ bool real_detect_infer(
                width);
     }
 
+    // ========================================================
     // 释放 seg mask（extract 可能已释放，这里兜底）
+    // ========================================================
 
     if (od_results.results_seg)
     {
@@ -490,14 +527,18 @@ bool real_detect_infer(
         }
     }
 
+    // ========================================================
     // 释放输入
+    // ========================================================
 
     free(src_image.virt_addr);
 
     return !results.empty();
 }
 
+// ============================================================
 // 新增：带空间位姿采样的推理接口
+// ============================================================
 
 bool base_detect_infer(
     const cv::Mat &img,
@@ -512,7 +553,9 @@ bool base_detect_infer(
         return false;
     }
 
+    // ========================================================
     // 判断是否需要保存/推理
+    // ========================================================
 
     g_ctx.g_pose_sampler->IsPoseSaveImage =
         g_ctx.g_pose_sampler->NeedSaveFrame(
@@ -531,7 +574,9 @@ bool base_detect_infer(
         g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_images_path_spatial_location_val);
     }
 
+    // ========================================================
     // 调用原始推理
+    // ========================================================
     AI_DETECT_LOG("Calling real_detect_infer\n");
     return real_detect_infer(
         img,

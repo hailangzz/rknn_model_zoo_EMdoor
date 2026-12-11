@@ -33,6 +33,7 @@ bool base_model_init(const char* config_path)
     return true;
 }
 
+// ================= 保存结果图像 =================
 static int save_index = 0;   // 静态自增计数器
 
 const char* save_dir = "./result_images";
@@ -102,6 +103,7 @@ bool base_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResult>
         std::vector<std::vector<cv::Point>> contours_mark_point_filtered;   // 存储过滤后的轮廓点集
 
         //获取模型推理，mark轮廓点集数组信息。
+        // extract_seg_mask_contours(od_results, i, src_image.width, src_image.height, contours_mark_point);
         // 获取 mask 轮廓
         extract_seg_mask_contours(seg, src_image.width, src_image.height, contours_mark_point);
 
@@ -112,6 +114,7 @@ bool base_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResult>
         AI_DETECT_LOG("det[%d] filtered total points = %d\n", i, total_points);
 
         filter_mask_contours(contours_mark_point, contours_mark_point_filtered); // 过滤轮廓点集（去除小面积、长宽比异常的轮廓）
+        // one.object_contours_mark_point = contours_mark_point;     // 边界点数组赋值
 
         contours_mark_point_smoothed.resize(contours_mark_point_filtered.size());   // 防止数组越界
         for (size_t j = 0; j < contours_mark_point_filtered.size(); j++)
@@ -125,6 +128,7 @@ bool base_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResult>
         memset(&det->camera_coordinates, 0, sizeof(box_camera_coordinates)); //初始化
 
 
+
         // 坐标转换 （转换为，原始未矫正的，xyz尺寸值）
         g_ctx.camera_params->ObjectboxToCameraXYZ(det, contours_mark_point_filtered);
 
@@ -132,12 +136,26 @@ bool base_detect_infer(const cv::Mat& img, std::vector<ObjectCameraDetectResult>
         fillCameraDetectResult(det, one, g_ctx.config); // 结果值填充
 
         // // 安全打印
+        // auto &coord = det->camera_coordinates;
+        // printf("Left Bottom: X=%f Y=%f Z=%f\n",
+        //     coord.left_bottom.X, coord.left_bottom.Y, coord.left_bottom.Z);
+        // printf("Right Bottom: X=%f Y=%f Z=%f\n",
+        //     coord.right_bottom.X, coord.right_bottom.Y, coord.right_bottom.Z);
+        // printf("Right Top: X=%f Y=%f Z=%f\n",
+        //     coord.right_top.X, coord.right_top.Y, coord.right_top.Z);
+        // printf("Left Top: X=%f Y=%f Z=%f\n",
+        //     coord.left_top.X, coord.left_top.Y, coord.left_top.Z);
+        // printf("%d\n", det->box.left);
+        // printf("%d\n", det->box.top);
+        // printf("%d\n", det->box.right);
+        // printf("%d\n", det->box.bottom);
 
         results.push_back(one);
 
         // 边框合法性校验：
         ObjectSize3D size;
         if (calcObjectSizeByAverage(one, size)) {
+            // printf("Object size: width=%.3f m, height=%.3f m\n", size.width, size.height);
         }
     }
 
@@ -181,3 +199,4 @@ void base_model_release()
 
     printf("base_model_release finished\n");
 }
+

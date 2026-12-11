@@ -12,6 +12,7 @@
 static DetectContext g_ctx;
 static std::mutex g_ctx_mutex;
 
+// ================= 初始化 =================
 bool base_model_init(const char *config_path)
 {
     std::lock_guard<std::mutex> lock(g_ctx_mutex);
@@ -38,6 +39,10 @@ bool base_model_init(const char *config_path)
         g_ctx.camera_params = new CameraParameters(g_ctx.config);
         g_ctx.debuger = new Debug(g_ctx.config.save_debug_images_path, g_ctx.config.is_save_debug_images, g_ctx.config.fps_limit);
 
+
+    g_ctx.debuger->checkRootDiskSpace();
+    g_ctx.debuger->removeExpiredDirectories(
+        g_ctx.config.save_debug_images_path);
         g_ctx.initialized = true;
 
         printf("liquid_model_init success\n");
@@ -58,6 +63,7 @@ bool base_model_init(const char *config_path)
     }
 }
 
+// ================= 推理 =================
 bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult> &results)
 {
     std::lock_guard<std::mutex> lock(g_ctx_mutex);
@@ -116,15 +122,19 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
         return false;
     }
 
+    // ================= 统计 =================
     float box_max_prop = std::numeric_limits<float>::lowest();
 
+    // ================= 处理结果 =================
     for (int i = 0; i < od_results.count; i++)
     {
 
         object_detect_result *det = &od_results.results[i];
 
+        // ---------- 最大置信度 ----------
         box_max_prop = std::max(box_max_prop, det->prop);
 
+        // ---------- 阈值过滤 ----------
         if (det->prop < g_ctx.config.score_threshold)
         {
             continue;
@@ -188,11 +198,13 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
         results.push_back(one);
     }
 
+    // ================= Debug 保存 =================
     if (g_ctx.debuger && box_max_prop > g_ctx.config.debug_score_threshold)
     {
         g_ctx.debuger->saveIfDetected(img, "liquid_detect");
     }
 
+    // ================= Debug 输出 =================
     AI_DETECT_LOG("od_results.count: %d\n", od_results.count);
 
     for (size_t i = 0; i < results.size(); i++)
@@ -201,6 +213,7 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
         AI_DETECT_LOG("det.cls_id:%d, det.prop:%f\n", det.cls_id, det.prop);
     }
 
+    // ================= 安全释放 seg_mask =================
     if (od_results.results_seg != nullptr)
     {
         for (int i = 0; i < od_results.count; i++)
@@ -218,6 +231,7 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
     return !results.empty();
 }
 
+// ================= 释放 =================
 void base_model_release()
 {
     std::lock_guard<std::mutex> lock(g_ctx_mutex);

@@ -116,6 +116,9 @@ public:
     void removeExpiredDirectories(
         const std::string &root_path);
 
+    // 根分区剩余空间检查：低于 5GB 时关闭图像存储
+    bool checkRootDiskSpace();
+
 private:
     std::string generateFileName(const std::string &tag);
 
