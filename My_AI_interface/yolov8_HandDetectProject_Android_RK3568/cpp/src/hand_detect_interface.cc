@@ -13,31 +13,14 @@
 #include <cstdio>    // 用于 snprintf
 #include <iostream>  // std::cout, std::cerr
 
-// #define ANDROID_ENV 1   // 0: Linux, 1: Android
 
-// #if ANDROID_ENV
-//     #include <android/log.h>
-//     #define LOG_TAG "HandDetectNative"
-//     #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
-//     #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
-// #else
 //     // Linux 下 printf 风格宏
-//     #define LOGI(fmt, ...) \
 //         do { \
 //             char buf[512]; \
-//             snprintf(buf, sizeof(buf), fmt, ##__VA_ARGS__); \
-//             std::cout << "[INFO] " << buf << std::endl; \
-//         } while(0)
 
-//     #define LOGE(fmt, ...) \
 //         do { \
 //             char buf[512]; \
-//             snprintf(buf, sizeof(buf), fmt, ##__VA_ARGS__); \
-//             std::cerr << "[ERROR] " << buf << std::endl; \
-//         } while(0)
-// #endif
 
-// ====================== 配置路径 & 读取 ======================
 static std::string& getConfigPath() {
     static std::string config_path = "./config/cfg.txt";  // 默认路径
     return config_path;
@@ -54,7 +37,6 @@ void hand_detect_set_config_path(const std::string& path) {
 
 }
 
-// ====================== 单例模块 ======================
 static Detector& getDetector()
 {
     static Detector detector(getConfig());
@@ -72,75 +54,40 @@ static DebugNv21Saver& getDebugSaver() {
     return saver;
 }
 
-// ====================== 线程安全锁 ======================
 static std::mutex detector_mutex;  // 用于保护 Detector
 static std::mutex state_mutex;     // 用于保护 HandDetectStateController
 static std::mutex debug_mutex;     // 用于保护 DebugNv21Saver
 
 struct timeval start_time, stop_time;
 
-// ====================== 手检测接口 ======================
 // HandDetectResult hand_detect_interface(AndroidImageNV21* image_object_input,
-//                                        bool is_save_images) {
 //     try {
 //         // 1. 参数检查
-//         if (!image_object_input || !image_object_input->image_input_nv21) {
-//             LOGE("Invalid NV21 image input!");
-//             return HandDetectResult::NoHand;
-//         }
 
-//         if (image_object_input->image_width <= 0 ||
-//             image_object_input->image_height <= 0) {
-//             LOGE("Invalid image size!");
-//             return HandDetectResult::NoHand;
-//         }
 
 //         Detector& detector = getDetector();
 //         HandDetectStateController& state = getState();
 
 //         image_buffer_t img_buf;
 //         // 数据转换 (linux 可用)
-//         wrap_nv21_to_image_buffer(image_object_input->image_input_nv21, image_object_input->image_width, image_object_input->image_height, &img_buf);
 //         // wrap_nv21_to_image_buffer_safe(image_object_input->image_input_nv21, image_object_input->image_width, image_object_input->image_height, &img_buf);
 
 //         // write_image("wrap_nv21_to_image_buffer.png", &img_buf);
 //         // 2. 使用锁保护推理过程
-//         std::lock_guard<std::mutex> lock(detector_mutex);
 //         // bool is_exist_hand = detector.infer_nv21_image_data(
 //         //     image_object_input->image_input_nv21,
 //         //     image_object_input->image_width,
 //         //     image_object_input->image_height
 //         // );
-//         bool is_exist_hand = detector.infer_nv21_image_data(img_buf);
-        
-        
+
+
 //         // 3. 保存结果：确保线程安全
-//         if (is_save_images) {
-//             std::lock_guard<std::mutex> debug_lock(debug_mutex);
-//             getDebugSaver().saveRgbFrameDetect(&img_buf, detector.object_detect_result_list_);
-//         }
 
 //         // 4. 更新状态：确保线程安全
-//         {
-//             std::lock_guard<std::mutex> lock(state_mutex);
-//             state.update(is_exist_hand);
-//         }
 
-//         return is_exist_hand ? HandDetectResult::HandDetected
 //                              : HandDetectResult::NoHand;
-//     }
-//     catch (const std::exception& e) {
-//         LOGE("Exception in hand_detect_interface: %s", e.what());
-//         return HandDetectResult::NoHand;
-//     }
-//     catch (...) {
-//         LOGE("Unknown exception in hand_detect_interface");
-//         return HandDetectResult::NoHand;
-//     }
-// }
 
 
-// ====================== 手检测接口 ======================
 HandDetectResult hand_detect_interface(
     AndroidImageNV21* image_object_input,
     bool is_save_images
@@ -209,7 +156,7 @@ HandDetectResult hand_detect_interface(
             std::lock_guard<std::mutex> lock(detector_mutex); // 保护 object_detect_result_list_
             for (const auto& obj : detector.object_detect_result_list_)
             {
-                const image_rect_t& box = obj.box;           
+                const image_rect_t& box = obj.box;
 
                 bool valid = bboxEllipseOverlapRatio(
                     box.left, box.top, box.right, box.bottom,
@@ -245,9 +192,8 @@ HandDetectResult hand_detect_interface(
             free(img_buf.virt_addr);
             img_buf.virt_addr = NULL;
         }
-        
 
-        // return is_exist_hand
+
         //        ? HandDetectResult::HandDetected
         //        : HandDetectResult::NoHand;
         return hand_detect_event_result
@@ -264,4 +210,3 @@ HandDetectResult hand_detect_interface(
 void print_version() {
     std::cout << "version info: HandDetect:1.0.0  2026-02-02_21-56-35"<< std::endl;
 }
-

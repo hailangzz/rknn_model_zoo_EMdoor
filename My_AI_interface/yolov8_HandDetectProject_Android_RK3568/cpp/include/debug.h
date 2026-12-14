@@ -23,7 +23,6 @@
 #include "postprocess.h"
 
 
-
 class DebugNv21Saver {
 public:
     explicit DebugNv21Saver(const std::string& save_dir);
@@ -49,7 +48,7 @@ private:
     std::string save_dir_;
     bool is_save_debug_image_ = true;
     int frame_count_;
-    std::mutex save_mutex_; 
+    std::mutex save_mutex_;
 };
 
 

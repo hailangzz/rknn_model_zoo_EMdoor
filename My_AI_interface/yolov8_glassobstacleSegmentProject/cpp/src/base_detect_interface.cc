@@ -1,4 +1,5 @@
 #include "debug.h"
+#include <mutex>
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -11,6 +12,17 @@
 
 static DetectContext g_ctx;
 
+// 保护 g_ctx.config 中可被热加载修改的运行期参数。
+// 写：监控线程 base_reload_runtime_config；读：推理线程 base_detect_infer / real_detect_infer。
+// 推理侧每帧通过 snapshotConfig() 拷贝一份快照，整帧只使用快照，不长时间持锁。
+static std::mutex g_cfg_mutex;
+
+static ConfigInfo snapshotConfig()
+{
+    std::lock_guard<std::mutex> lock(g_cfg_mutex);
+    return g_ctx.config;
+}
+
 bool base_model_init(const char *config_path)
 {
     if (g_ctx.initialized)
@@ -20,7 +32,11 @@ bool base_model_init(const char *config_path)
     }
     std::string config_file_path(config_path);
     g_ctx.config_path = config_file_path;
-    g_ctx.config = readConfig(config_file_path);
+    {
+        ConfigInfo init_cfg = readConfig(config_file_path);
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        g_ctx.config = init_cfg;
+    }
     if (g_ctx.config.model_path.empty())
     {
         printf("config load failed or model_path empty: %s\n", config_path);
@@ -33,22 +49,12 @@ bool base_model_init(const char *config_path)
 
     g_ctx.debuger = new Debug(g_ctx.config.save_debug_images_path, g_ctx.config.is_save_debug_images, g_ctx.config.fps_limit);
 
-
     // 检查设备本地存储空间：剩余 < 5GB 时停止图像存储
     g_ctx.debuger->checkRootDiskSpace();
 
     // 按日期清理过期存图目录
     g_ctx.debuger->removeExpiredDirectories(
         g_ctx.config.save_debug_images_path);
-
-    g_ctx.debuger->removeExpiredDirectories(
-        g_ctx.config.save_images_path_spatial_location_val);
-    // ========================================================
-    // 清理普通 debug 图片
-    g_ctx.debuger->removeExpiredDirectories(
-        g_ctx.config.save_debug_images_path);
-
-    // 清理空间位置采样图片
     g_ctx.debuger->removeExpiredDirectories(
         g_ctx.config.save_images_path_spatial_location_val);
 
@@ -85,35 +91,38 @@ bool base_reload_runtime_config()
     ConfigInfo new_cfg = readConfig(g_ctx.config_path);
 
     // 仅热更新运行期参数（不重载模型 / 相机对象）
-    g_ctx.config.score_threshold = new_cfg.score_threshold;
-    g_ctx.config.debug_score_threshold = new_cfg.debug_score_threshold;
-    g_ctx.config.max_frame_threshold = new_cfg.max_frame_threshold;
-    g_ctx.config.BASE_AREA = new_cfg.BASE_AREA;
-    g_ctx.config.max_detect_distance_m = new_cfg.max_detect_distance_m;
-    g_ctx.config.min_detect_distance_m = new_cfg.min_detect_distance_m;
-    g_ctx.config.max_edge_point_distance_m = new_cfg.max_edge_point_distance_m;
-    g_ctx.config.min_edge_points = new_cfg.min_edge_points;
-    g_ctx.config.min_object_width_m = new_cfg.min_object_width_m;
-    g_ctx.config.max_object_width_m = new_cfg.max_object_width_m;
-    g_ctx.config.min_object_height_m = new_cfg.min_object_height_m;
-    g_ctx.config.bottom_line_sample_step_px = new_cfg.bottom_line_sample_step_px;
-    g_ctx.config.bottom_line_median_k = new_cfg.bottom_line_median_k;
-    g_ctx.config.bottom_line_fit_straight = new_cfg.bottom_line_fit_straight;
-    g_ctx.config.bottom_line_fit_sample_num = new_cfg.bottom_line_fit_sample_num;
-    g_ctx.config.bottom_line_overlap_tol_px = new_cfg.bottom_line_overlap_tol_px;
-    g_ctx.config.bottom_line_temporal_max_jump_px = new_cfg.bottom_line_temporal_max_jump_px;
-    g_ctx.config.bottom_line_temporal_hold_on_flyer = new_cfg.bottom_line_temporal_hold_on_flyer;
-    g_ctx.config.bottom_line_temporal_reset_miss = new_cfg.bottom_line_temporal_reset_miss;
-    g_ctx.config.floating_bottom_gap_ratio = new_cfg.floating_bottom_gap_ratio;
-    g_ctx.config.glass_floating_assume_height_m = new_cfg.glass_floating_assume_height_m;
-    g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
-    g_ctx.config.save_images_path_spatial_location_val = new_cfg.save_images_path_spatial_location_val;
-    g_ctx.config.is_save_debug_images = new_cfg.is_save_debug_images;
-    g_ctx.config.fps_limit = new_cfg.fps_limit;
-    g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg =
-        new_cfg.glassobstacle_inspection_enable_ctrl_by_cfg;
-    g_ctx.config.glassobstacle_inspection_enable = new_cfg.glassobstacle_inspection_enable;
-    g_ctx.config.task_name = new_cfg.task_name;
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        g_ctx.config.score_threshold = new_cfg.score_threshold;
+        g_ctx.config.debug_score_threshold = new_cfg.debug_score_threshold;
+        g_ctx.config.max_frame_threshold = new_cfg.max_frame_threshold;
+        g_ctx.config.BASE_AREA = new_cfg.BASE_AREA;
+        g_ctx.config.max_detect_distance_m = new_cfg.max_detect_distance_m;
+        g_ctx.config.min_detect_distance_m = new_cfg.min_detect_distance_m;
+        g_ctx.config.max_edge_point_distance_m = new_cfg.max_edge_point_distance_m;
+        g_ctx.config.min_edge_points = new_cfg.min_edge_points;
+        g_ctx.config.min_object_width_m = new_cfg.min_object_width_m;
+        g_ctx.config.max_object_width_m = new_cfg.max_object_width_m;
+        g_ctx.config.min_object_height_m = new_cfg.min_object_height_m;
+        g_ctx.config.bottom_line_sample_step_px = new_cfg.bottom_line_sample_step_px;
+        g_ctx.config.bottom_line_median_k = new_cfg.bottom_line_median_k;
+        g_ctx.config.bottom_line_fit_straight = new_cfg.bottom_line_fit_straight;
+        g_ctx.config.bottom_line_fit_sample_num = new_cfg.bottom_line_fit_sample_num;
+        g_ctx.config.bottom_line_overlap_tol_px = new_cfg.bottom_line_overlap_tol_px;
+        g_ctx.config.bottom_line_temporal_max_jump_px = new_cfg.bottom_line_temporal_max_jump_px;
+        g_ctx.config.bottom_line_temporal_hold_on_flyer = new_cfg.bottom_line_temporal_hold_on_flyer;
+        g_ctx.config.bottom_line_temporal_reset_miss = new_cfg.bottom_line_temporal_reset_miss;
+        g_ctx.config.floating_bottom_gap_ratio = new_cfg.floating_bottom_gap_ratio;
+        g_ctx.config.glass_floating_assume_height_m = new_cfg.glass_floating_assume_height_m;
+        g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
+        g_ctx.config.save_images_path_spatial_location_val = new_cfg.save_images_path_spatial_location_val;
+        g_ctx.config.is_save_debug_images = new_cfg.is_save_debug_images;
+        g_ctx.config.fps_limit = new_cfg.fps_limit;
+        g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg =
+            new_cfg.glassobstacle_inspection_enable_ctrl_by_cfg;
+        g_ctx.config.glassobstacle_inspection_enable = new_cfg.glassobstacle_inspection_enable;
+        g_ctx.config.task_name = new_cfg.task_name;
+    }
 
     if (g_ctx.debuger)
     {
@@ -126,13 +135,13 @@ bool base_reload_runtime_config()
     }
 
     printf("[cfg] reloaded: save_images=%d ctrl_by_cfg=%d glass_enable=%d score=%.3f max_dist=%.2f edge_z_max=%.2f fps=%d\n",
-           g_ctx.config.is_save_debug_images ? 1 : 0,
-           g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg ? 1 : 0,
-           g_ctx.config.glassobstacle_inspection_enable ? 1 : 0,
-           g_ctx.config.score_threshold,
-           g_ctx.config.max_detect_distance_m,
-           g_ctx.config.max_edge_point_distance_m,
-           g_ctx.config.fps_limit);
+           new_cfg.is_save_debug_images ? 1 : 0,
+           new_cfg.glassobstacle_inspection_enable_ctrl_by_cfg ? 1 : 0,
+           new_cfg.glassobstacle_inspection_enable ? 1 : 0,
+           new_cfg.score_threshold,
+           new_cfg.max_detect_distance_m,
+           new_cfg.max_edge_point_distance_m,
+           new_cfg.fps_limit);
     return true;
 }
 
@@ -142,6 +151,7 @@ bool base_get_glassobstacle_inspection_enable_ctrl_by_cfg()
     {
         return false;
     }
+    std::lock_guard<std::mutex> lock(g_cfg_mutex);
     return g_ctx.config.glassobstacle_inspection_enable_ctrl_by_cfg;
 }
 
@@ -151,21 +161,21 @@ bool base_get_glassobstacle_inspection_enable()
     {
         return false;
     }
+    std::lock_guard<std::mutex> lock(g_cfg_mutex);
     return g_ctx.config.glassobstacle_inspection_enable;
 }
 
-// ============================================================
 // 原始推理接口
-// ============================================================
 bool real_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results)
 {
     results.clear();
 
-    // ========================================================
+    // 整帧使用同一份配置快照，避免与热加载线程并发读写 g_ctx.config
+    ConfigInfo cfg = snapshotConfig();
+
     // 安全检查
-    // ========================================================
 
     if (!g_ctx.initialized ||
         !g_ctx.detector ||
@@ -179,9 +189,7 @@ bool real_detect_infer(
     // 若节点与 .so 使用了不同版本的 ObjectCameraDetectResult，push_back 会直接把堆写坏
     // 这里无法读取“调用方 sizeof”，只能在节点侧用 base_detect_result_sizeof() 比对
 
-    // ========================================================
     // Mat处理
-    // ========================================================
 
     cv::Mat img_rgb;
 
@@ -209,9 +217,7 @@ bool real_detect_infer(
         img_rgb = img_rgb.clone();
     }
 
-    // ========================================================
     // 构造输入
-    // ========================================================
 
     image_buffer_t src_image;
 
@@ -250,9 +256,7 @@ bool real_detect_infer(
     src_image.size =
         buffer_size;
 
-    // ========================================================
     // 推理
-    // ========================================================
 
     object_detect_result_list od_results;
 
@@ -279,9 +283,7 @@ bool real_detect_infer(
     std::vector<std::vector<cv::Point>> debug_all_contours;
     std::vector<int> debug_all_cls_ids;
 
-    // ========================================================
     // 统计
-    // ========================================================
 
     float box_max_prop = 0.0f;
 
@@ -297,9 +299,7 @@ bool real_detect_infer(
             od_results);
     }
 
-    // ========================================================
     // 遍历检测结果
-    // ========================================================
 
     for (int i = 0; i < od_results.count; i++)
     {
@@ -319,7 +319,7 @@ bool real_detect_infer(
 
         // 置信度阈值过滤
         if (det->prop <
-            g_ctx.config.score_threshold)
+            cfg.score_threshold)
         {
             continue;
         }
@@ -332,10 +332,8 @@ bool real_detect_infer(
 
         ObjectCameraDetectResult one;
 
-        // ====================================================
         // OfflineVis：融合下边缘线（拟合 ∩ mask 下沿重合段）
         // 作为 mark 输出；失败则回退框底边
-        // ====================================================
 
         std::vector<cv::Point> bottom_line;
         bool ok = extractStableGlassBottomLineFromMask(
@@ -343,17 +341,17 @@ bool real_detect_infer(
             src_image.width,
             src_image.height,
             det->box,
-            g_ctx.config.bottom_line_sample_step_px,
-            g_ctx.config.bottom_line_median_k,
-            g_ctx.config.bottom_line_fit_straight,
-            g_ctx.config.bottom_line_fit_sample_num,
-            g_ctx.config.bottom_line_overlap_tol_px,
+            cfg.bottom_line_sample_step_px,
+            cfg.bottom_line_median_k,
+            cfg.bottom_line_fit_straight,
+            cfg.bottom_line_fit_sample_num,
+            cfg.bottom_line_overlap_tol_px,
             bottom_line);
         if (!ok)
         {
             extractBBoxBottomLine(
                 det->box,
-                g_ctx.config.bottom_line_fit_sample_num,
+                cfg.bottom_line_fit_sample_num,
                 bottom_line);
             AI_DETECT_LOG("[glass] box%d: fallback bbox bottom line, pts=%zu prop=%.3f\n",
                    i, bottom_line.size(), det->prop);
@@ -371,8 +369,8 @@ bool real_detect_infer(
             det->box,
             g_ctx.bottom_line_track.valid ? &g_ctx.bottom_line_track.line : nullptr,
             g_ctx.bottom_line_track.valid ? &g_ctx.bottom_line_track.box : nullptr,
-            g_ctx.config.bottom_line_temporal_max_jump_px,
-            g_ctx.config.bottom_line_temporal_hold_on_flyer,
+            cfg.bottom_line_temporal_max_jump_px,
+            cfg.bottom_line_temporal_hold_on_flyer,
             &jump_px);
         if (!temporal_ok)
         {
@@ -387,7 +385,7 @@ bool real_detect_infer(
 
         memset(&det->camera_coordinates, 0, sizeof(det->camera_coordinates));
         g_ctx.camera_params->ObjectboxToCameraXYZ(det, contours_keep);
-        fillCameraDetectResult(det, one, g_ctx.config);
+        fillCameraDetectResult(det, one, cfg);
 
         if (det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates)
         {
@@ -397,7 +395,7 @@ bool real_detect_infer(
         }
 
         float nearest_check = -1.0f;
-        if (!isGlassObstacleValid(one, g_ctx.config, &nearest_check))
+        if (!isGlassObstacleValid(one, cfg, &nearest_check))
         {
             continue;
         }
@@ -435,7 +433,7 @@ bool real_detect_infer(
     {
         g_ctx.bottom_line_track.miss_frames++;
         if (g_ctx.bottom_line_track.miss_frames >=
-            std::max(1, g_ctx.config.bottom_line_temporal_reset_miss))
+            std::max(1, cfg.bottom_line_temporal_reset_miss))
         {
             AI_DETECT_LOG("[glass] bottom-line track reset after miss=%d\n",
                    g_ctx.bottom_line_track.miss_frames);
@@ -443,9 +441,7 @@ bool real_detect_infer(
         }
     }
 
-    // ========================================================
     // Debug保存
-    // ========================================================
 
     if (g_ctx.debuger) // 调试模式下
     {
@@ -453,11 +449,11 @@ bool real_detect_infer(
         {
             // target_status: 判断当前图像的目标状态
             TargetStatus target_status;
-            if (box_max_prop > g_ctx.config.score_threshold)
+            if (box_max_prop > cfg.score_threshold)
             {
                 target_status = TargetStatus::EXISTS;
             }
-            else if (box_max_prop > g_ctx.config.debug_score_threshold)
+            else if (box_max_prop > cfg.debug_score_threshold)
             {
                 target_status = TargetStatus::MIDDLE;
             }
@@ -469,7 +465,7 @@ bool real_detect_infer(
 
             g_ctx.debuger->updateSavedPoseImageCount(target_status); // 更新基于空间的，图像目标有效性计数
 
-            std::string task_name = g_ctx.config.task_name;
+            std::string task_name = cfg.task_name;
 
             std::string save_sample_info_string = g_ctx.debuger->set_ai_capture_save_info(g_ctx.debuger->device_id_sn, task_name, TargetStatusToStr(target_status), box_max_prop); // 设置AI自动化迭代的图像保存信息
 
@@ -483,9 +479,7 @@ bool real_detect_infer(
         }
     }
 
-    // ========================================================
     // Debug输出
-    // ========================================================
 
     AI_DETECT_LOG("od_results.count: %d, kept: %zu\n",
            od_results.count,
@@ -505,9 +499,7 @@ bool real_detect_infer(
                width);
     }
 
-    // ========================================================
     // 释放 seg mask（extract 可能已释放，这里兜底）
-    // ========================================================
 
     if (od_results.results_seg)
     {
@@ -527,18 +519,14 @@ bool real_detect_infer(
         }
     }
 
-    // ========================================================
     // 释放输入
-    // ========================================================
 
     free(src_image.virt_addr);
 
     return !results.empty();
 }
 
-// ============================================================
 // 新增：带空间位姿采样的推理接口
-// ============================================================
 
 bool base_detect_infer(
     const cv::Mat &img,
@@ -553,9 +541,16 @@ bool base_detect_infer(
         return false;
     }
 
-    // ========================================================
     // 判断是否需要保存/推理
-    // ========================================================
+
+    // 路径字符串在锁内拷贝，防止与热加载线程的赋值并发
+    std::string debug_path;
+    std::string spatial_path;
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        debug_path = g_ctx.config.save_debug_images_path;
+        spatial_path = g_ctx.config.save_images_path_spatial_location_val;
+    }
 
     g_ctx.g_pose_sampler->IsPoseSaveImage =
         g_ctx.g_pose_sampler->NeedSaveFrame(
@@ -564,19 +559,17 @@ bool base_detect_infer(
     // 当空间位置状态，不符合图像存储条件时；
     if (!g_ctx.g_pose_sampler->IsPoseSaveImage)
     {
-        g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_debug_images_path);
+        g_ctx.debuger->setDebugImageSavePath(debug_path);
 
         AI_DETECT_LOG("skip infer, duplicated pose area\n");
     }
     // 当空间位置状态，符合图像存储条件时；
     else
     {
-        g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_images_path_spatial_location_val);
+        g_ctx.debuger->setDebugImageSavePath(spatial_path);
     }
 
-    // ========================================================
     // 调用原始推理
-    // ========================================================
     AI_DETECT_LOG("Calling real_detect_infer\n");
     return real_detect_infer(
         img,

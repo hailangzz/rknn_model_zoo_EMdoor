@@ -11,23 +11,9 @@
 #include <iostream>
 #include <sstream>
 #include <iomanip>
-// #include "utils.hpp"
 #include "logs.h"
 
 
-// #if ANDROID_ENV
-//     #include <android/log.h>
-//     #define LOG_TAG "HandDetectDebug"
-//     #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
-//     #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
-// #else
-//     #define LOGI(msg) std::cout << "[INFO] " << msg << std::endl
-//     #define LOGE(msg) std::cerr << "[ERROR] " << msg << std::endl
-
-// #endif
-
-
-// --------------------- 工具：递归创建目录 ---------------------
 static bool makeDirsRecursive(const std::string& path)
 {
     if (path.empty()) return false;
@@ -59,15 +45,13 @@ static bool makeDirsRecursive(const std::string& path)
         }
     }
     LOGI("[Debug] Directory exists or created: %s", path.c_str());
-    // LOGI("[Debug] Directory exists or created: " << path.c_str());
     return true;
 }
 
-// --------------------- 构造函数 ---------------------
 DebugNv21Saver::DebugNv21Saver(const std::string& save_dir)
         : save_dir_(save_dir), frame_count_(0)
 {
-    
+
     checkRootDiskSpace();
     removeExpiredDirectories(save_dir_);
 if (!ensureDirectory(save_dir_)) {
@@ -76,20 +60,15 @@ if (!ensureDirectory(save_dir_)) {
     }
 }
 
-// --------------------- 目录检查 ---------------------
 bool DebugNv21Saver::ensureDirectory(const std::string& dir)
 {
     return makeDirsRecursive(dir);
 }
 
-// --------------------- 文件名生成 ---------------------
 std::string DebugNv21Saver::generateFileName()
 {
     std::ostringstream oss;
     // oss << save_dir_
-    //     << "/rgb_"
-    //     << std::setw(5) << std::setfill('0') << frame_count_
-    //     << ".jpg";            // 存储手势检测，结果图片存储路径；
 
     oss << save_dir_<< "/hand_detect_result.jpg"; // 写死手势检测图片存储名称；
 
@@ -97,7 +76,6 @@ std::string DebugNv21Saver::generateFileName()
     return oss.str();
 }
 
-// --------------------- NV21 → JPG 保存函数 ---------------------
 void DebugNv21Saver::saveRgbFrame(const AndroidImageNV21& img)
 {
     std::lock_guard<std::mutex> lock(save_mutex_);
@@ -105,7 +83,6 @@ void DebugNv21Saver::saveRgbFrame(const AndroidImageNV21& img)
     int w = img.image_width;
     int h = img.image_height;
 
-    // -------- 参数校验（关键）--------
     if (!img.image_input_nv21 ||
         w <= 0 || h <= 0 ||
         (w % 2 != 0) || (h % 2 != 0)) {
@@ -114,7 +91,6 @@ void DebugNv21Saver::saveRgbFrame(const AndroidImageNV21& img)
     }
 
     try {
-        // NV21 = Y + VU → 高度 = h * 3 / 2
         cv::Mat yuv(h + h / 2, w, CV_8UC1, img.image_input_nv21);
 
         if (yuv.empty()) {
@@ -134,21 +110,17 @@ void DebugNv21Saver::saveRgbFrame(const AndroidImageNV21& img)
 
         if (!cv::imwrite(filename, rgb)) {
             LOGE("[Debug] imwrite failed: %s", filename.c_str());
-            // LOGE("[Debug] imwrite failed: " << filename.c_str());
             return;
         }
 
         LOGI("[Debug] Saved RGB frame: %s", filename.c_str());
-        // LOGI("[Debug] Saved RGB frame: " << filename.c_str());
     }
     catch (const cv::Exception& e) {
         LOGE("[Debug] OpenCV exception: %s", e.what());
-        // LOGE("[Debug] OpenCV exception: " << e.what());
-        
+
     }
     catch (const std::exception& e) {
         LOGE("[Debug] std exception: %s", e.what());
-        // LOGE("[Debug] std exception: " << e.what());
     }
     catch (...) {
         LOGE("[Debug] Unknown exception in saveRgbFrame");
@@ -196,12 +168,11 @@ void DebugNv21Saver::saveRgbFrameDetect(image_buffer_t* img, std::vector<object_
                 continue; // 坐标无效，跳过
             }
 
-            
+
             // 绘制矩形框
             draw_rectangle(img, x1, y1, x2 - x1, y2 - y1, COLOR_BLUE, 3);
             sprintf(text, "%s %.1f%%", coco_cls_to_name(obj.cls_id), obj.prop * 100);
             draw_text(img, text, x1, y1 - 20, COLOR_RED, 10);
-
 
 
             // 可选：绘制类别和概率
@@ -234,7 +205,7 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
         int x2 = std::min(img_w, obj.box.right);
         int y2 = std::min(img_h, obj.box.bottom);
 
-        std::cout << " x1=" << x1 
+        std::cout << " x1=" << x1
                   << " y1=" << y1
                   << " x1=" << x1
                   << " y2=" << y2
@@ -251,15 +222,9 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
         cv::rectangle(image, rect, cv::Scalar(0, 255, 0), 2);
 
         // // 绘制置信度和类别
-        // std::ostringstream ss;
-        // ss << "cls:" << obj.cls_id 
-        //    << " prop:" << std::fixed << std::setprecision(2) << obj.prop;
-        
-        
+        // ss << "cls:" << obj.cls_id
 
-        // cv::putText(image, ss.str(), cv::Point(x1, std::max(0, y1 - 5)),
-        //             cv::FONT_HERSHEY_SIMPLEX, 0.5,
-        //             cv::Scalar(255, 0, 0), 1);
+
         cv::putText(image, "hand", cv::Point(x1, std::max(0, y1 - 5)),
                     cv::FONT_HERSHEY_SIMPLEX, 0.5,
                     cv::Scalar(255, 0, 0), 1);
@@ -268,9 +233,9 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
         // 可选：绘制相机坐标
         /*
         std::ostringstream ss_cam;
-        ss_cam << "cam:(" 
-               << obj.camera_coordinates.x << "," 
-               << obj.camera_coordinates.y << "," 
+        ss_cam << "cam:("
+               << obj.camera_coordinates.x << ","
+               << obj.camera_coordinates.y << ","
                << obj.camera_coordinates.z << ")";
         cv::putText(image, ss_cam.str(), cv::Point(x1, std::max(0, y2 + 15)),
                     cv::FONT_HERSHEY_SIMPLEX, 0.5,
@@ -288,7 +253,7 @@ cv::Mat DebugNv21Saver::plotDetectBoxsMat(cv::Mat & image_mat,
     for (size_t i = 0; i < boxes.size(); i++) {
         const object_detect_result& obj = boxes[i];
 
-        std::cout << "Box " << i 
+        std::cout << "Box " << i
                   << ": prop=" << obj.prop
                   << " cls_id=" << obj.cls_id
                   << " left=" << obj.box.left
@@ -298,11 +263,6 @@ cv::Mat DebugNv21Saver::plotDetectBoxsMat(cv::Mat & image_mat,
                   << std::endl;
 
         // // 如果需要打印相机坐标
-        // std::cout << "Camera Coordinates: "
-        //           << "x=" << obj.camera_coordinates.x
-        //           << " y=" << obj.camera_coordinates.y
-        //           << " z=" << obj.camera_coordinates.z
-        //           << std::endl;
 
         std::cout << std::endl;
     }
@@ -311,9 +271,6 @@ cv::Mat DebugNv21Saver::plotDetectBoxsMat(cv::Mat & image_mat,
     drawPalmBoxes(image, boxes);
 
     // 可选：显示或保存图像
-    // cv::imshow("Palm Detection", image);
-    // cv::waitKey(0);
-    // cv::imwrite("palm_detect_result.jpg", image);
 
     return image;
 }
@@ -413,16 +370,12 @@ bool DebugNv21Saver::createDirectoryRecursive(
     return true;
 }
 
-// =====================================================
 // 递归删除目录
-//
 // 删除逻辑：
 //   文件      -> unlink()
 //   子目录    -> 递归删除
 //   空目录    -> rmdir()
-//
 // 不经过 system() / shell
-// =====================================================
 
 bool DebugNv21Saver::removeDirectoryRecursive(
     const std::string &path)
@@ -434,9 +387,7 @@ bool DebugNv21Saver::removeDirectoryRecursive(
 
     struct stat st;
 
-    // =================================================
     // 检查路径
-    // =================================================
 
     if (lstat(
             path.c_str(),
@@ -458,9 +409,7 @@ bool DebugNv21Saver::removeDirectoryRecursive(
         return false;
     }
 
-    // =================================================
     // 如果不是目录，直接删除
-    // =================================================
 
     if (!S_ISDIR(st.st_mode))
     {
@@ -479,9 +428,7 @@ bool DebugNv21Saver::removeDirectoryRecursive(
         return true;
     }
 
-    // =================================================
     // 打开目录
-    // =================================================
 
     DIR *dir =
         opendir(path.c_str());
@@ -502,9 +449,7 @@ bool DebugNv21Saver::removeDirectoryRecursive(
 
     struct dirent *entry;
 
-    // =================================================
     // 遍历目录
-    // =================================================
 
     while ((entry = readdir(dir)) != nullptr)
     {
@@ -523,9 +468,7 @@ bool DebugNv21Saver::removeDirectoryRecursive(
             "/" +
             name;
 
-        // =================================================
         // 递归删除
-        // =================================================
 
         if (!removeDirectoryRecursive(
                 child_path))
@@ -534,25 +477,19 @@ bool DebugNv21Saver::removeDirectoryRecursive(
         }
     }
 
-    // =================================================
     // 关闭目录
-    // =================================================
 
     closedir(dir);
 
-    // =================================================
     // 如果子文件删除失败
     // 不删除父目录
-    // =================================================
 
     if (!success)
     {
         return false;
     }
 
-    // =================================================
     // 删除空目录
-    // =================================================
 
     if (rmdir(path.c_str()) != 0)
     {
@@ -576,11 +513,8 @@ bool DebugNv21Saver::removeDirectoryRecursive(
 }
 
 // 删除过期目录
-// =====================================================
 // 删除过期目录
-//
 // 目录结构：
-//
 // root_path/
 // ├── task_name/
 // │   ├── device_sn/
@@ -591,22 +525,16 @@ bool DebugNv21Saver::removeDirectoryRecursive(
 // │   │   └── YYYYMMDD/
 // │   └── device_sn/
 // └── task_name/
-//
 // 清理规则：
-//
 // 1. 同一个 device_sn 下日期目录 < 5 个：
 //    不执行 keep_days_ 过期删除。
-//
 // 2. 日期目录 >= 5 个：
 //    删除超过 keep_days_ 的日期目录。
-//
 // 3. root_path 总文件大小 > 10GB：
 //    跨 task/device 查找最老日期目录，删除后重新统计。
 //    直到 root_path <= 10GB。
-//
 // 注意：
 // 10GB 存储压力清理优先级高于“至少保留5个日期目录”。
-// =====================================================
 
 void DebugNv21Saver::removeExpiredDirectories(
     const std::string &root_path)
@@ -620,9 +548,7 @@ void DebugNv21Saver::removeExpiredDirectories(
         return;
     }
 
-    // =================================================
     // 配置
-    // =================================================
 
     constexpr uint64_t MAX_STORAGE_BYTES =
         10ULL *
@@ -632,9 +558,7 @@ void DebugNv21Saver::removeExpiredDirectories(
 
     constexpr size_t MIN_DATE_DIRECTORY_COUNT = 5;
 
-    // =================================================
     // 计算过期日期
-    // =================================================
 
     auto now =
         std::chrono::system_clock::now();
@@ -662,11 +586,8 @@ void DebugNv21Saver::removeExpiredDirectories(
         "%Y%m%d",
         &expire_tm);
 
-    // =================================================
     // 第一阶段
-    //
     // 按 keep_days_ 删除过期日期目录
-    // =================================================
 
     DIR *root_dir =
         opendir(root_path.c_str());
@@ -690,9 +611,7 @@ void DebugNv21Saver::removeExpiredDirectories(
 
     struct dirent *task_entry;
 
-    // =================================================
     // 第一层：task_name
-    // =================================================
 
     while ((task_entry = readdir(root_dir)) != nullptr)
     {
@@ -724,9 +643,7 @@ void DebugNv21Saver::removeExpiredDirectories(
             continue;
         }
 
-        // =================================================
         // 第二层：device_sn
-        // =================================================
 
         DIR *device_dir =
             opendir(task_path.c_str());
@@ -773,9 +690,7 @@ void DebugNv21Saver::removeExpiredDirectories(
                 continue;
             }
 
-            // =================================================
             // 获取日期目录
-            // =================================================
 
             std::vector<std::string> date_directories;
 
@@ -848,11 +763,8 @@ void DebugNv21Saver::removeExpiredDirectories(
 
             closedir(date_dir);
 
-            // =================================================
             // 日期目录少于5个
-            //
             // 不进行 keep_days_ 清理
-            // =================================================
 
             if (date_directories.size() <
                 MIN_DATE_DIRECTORY_COUNT)
@@ -869,9 +781,7 @@ void DebugNv21Saver::removeExpiredDirectories(
                 continue;
             }
 
-            // =================================================
             // 删除过期目录
-            // =================================================
 
             for (const auto &date_name :
                  date_directories)
@@ -907,11 +817,8 @@ void DebugNv21Saver::removeExpiredDirectories(
 
     closedir(root_dir);
 
-    // =================================================
     // 第二阶段
-    //
     // 检查 root_path 总存储大小
-    // =================================================
 
     auto calculateDirectorySize =
         [&](const std::string &path,
@@ -974,9 +881,7 @@ void DebugNv21Saver::removeExpiredDirectories(
         return total_size;
     };
 
-    // =================================================
     // 获取当前 root_path 大小
-    // =================================================
 
     uint64_t total_size =
         calculateDirectorySize(
@@ -990,10 +895,8 @@ void DebugNv21Saver::removeExpiredDirectories(
         << " GB"
         << std::endl;
 
-    // =================================================
     // 超过10GB
     // 不断删除最老日期目录
-    // =================================================
 
     while (total_size >
            MAX_STORAGE_BYTES)
@@ -1002,10 +905,8 @@ void DebugNv21Saver::removeExpiredDirectories(
 
         std::string oldest_date_path;
 
-        // =================================================
         // 搜索整个 root_path
         // 找最老 YYYYMMDD
-        // =================================================
 
         DIR *task_dir =
             opendir(root_path.c_str());
@@ -1043,9 +944,7 @@ void DebugNv21Saver::removeExpiredDirectories(
                 continue;
             }
 
-            // =================================================
             // device_sn
-            // =================================================
 
             DIR *device_dir =
                 opendir(task_path.c_str());
@@ -1083,9 +982,7 @@ void DebugNv21Saver::removeExpiredDirectories(
                     continue;
                 }
 
-                // =================================================
                 // 日期目录
-                // =================================================
 
                 DIR *date_dir =
                     opendir(device_path.c_str());
@@ -1145,9 +1042,7 @@ void DebugNv21Saver::removeExpiredDirectories(
                         continue;
                     }
 
-                    // =================================================
                     // 找最老日期
-                    // =================================================
 
                     if (oldest_date.empty() ||
                         date_name < oldest_date)
@@ -1168,10 +1063,8 @@ void DebugNv21Saver::removeExpiredDirectories(
 
         closedir(task_dir);
 
-        // =================================================
         // 没找到日期目录
         // 防止死循环
-        // =================================================
 
         if (oldest_date_path.empty())
         {
@@ -1183,9 +1076,7 @@ void DebugNv21Saver::removeExpiredDirectories(
             break;
         }
 
-        // =================================================
         // 删除最老日期目录
-        // =================================================
 
         std::cout
             << "[Debug] storage exceeds 10GB, "
@@ -1204,9 +1095,7 @@ void DebugNv21Saver::removeExpiredDirectories(
             break;
         }
 
-        // =================================================
         // 重新计算 root_path 大小
-        // =================================================
 
         total_size =
             calculateDirectorySize(
@@ -1272,4 +1161,3 @@ bool DebugNv21Saver::checkRootDiskSpace()
 
     return true;
 }
-

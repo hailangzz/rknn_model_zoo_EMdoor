@@ -52,57 +52,17 @@ std::string Debug::generateFileName(const std::string& tag)
     return oss.str();
 }
 
-// void Debug::saveIfDetected(const cv::Mat& image, const std::string& tag)
-// {
-
-//     if (!is_save_debug_image_ || image.empty()) {
-//         return;
-//     }
-
-//     std::lock_guard<std::mutex> lock(mutex_);
-
-//     std::string filename = generateFileName(tag);
 
 //     try {
-//         cv::imwrite(filename, image);
-//         std::cout << "[DebugImageSaver] saved: " << filename << std::endl;
-//     }
-//     catch (const std::exception& e) {
-//         std::cerr << "[DebugImageSaver] save failed: " << e.what() << std::endl;
-//     }
-// }
 
-// void Debug::saveIfDetected(const cv::Mat& image, const std::string& tag)
-// {
-//     if (!is_save_debug_image_ || image.empty()) return;
-
-//     if (!image.isContinuous()) {
-//         std::cerr << "[Debug] image not continuous!" << std::endl;
-//         return;
-//     }
-
-//     std::lock_guard<std::mutex> lock(mutex_);
-
-//     std::string filename = generateFileName(tag);
 
 //     image_buffer_t buf;
-//     memset(&buf, 0, sizeof(buf));
-
-//     buf.width = image.cols;
-//     buf.height = image.rows;
-//     buf.format = IMAGE_FORMAT_RGB888;
-//     buf.size = image.total() * image.elemSize();
-//     buf.virt_addr = (unsigned char*)image.data;
-
-//     write_image(filename.c_str(), &buf);
-// }
 
 
 void Debug::saveIfDetected(const cv::Mat& image, const std::string& tag)
 {
     if (!is_save_debug_image_ || image.empty()) return;
 
-    // ================= 限频控制 =================
     int64_t now_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now().time_since_epoch()
@@ -116,7 +76,6 @@ void Debug::saveIfDetected(const cv::Mat& image, const std::string& tag)
 
     last_save_time_ms_ = now_ms;
 
-    // ================= 安全检查 =================
     if (!image.isContinuous()) {
         std::cerr << "[Debug] image not continuous!" << std::endl;
         return;
@@ -242,16 +201,12 @@ bool Debug::createDirectoryRecursive(
     return true;
 }
 
-// =====================================================
 // 递归删除目录
-//
 // 删除逻辑：
 //   文件      -> unlink()
 //   子目录    -> 递归删除
 //   空目录    -> rmdir()
-//
 // 不经过 system() / shell
-// =====================================================
 
 bool Debug::removeDirectoryRecursive(
     const std::string &path)
@@ -263,9 +218,7 @@ bool Debug::removeDirectoryRecursive(
 
     struct stat st;
 
-    // =================================================
     // 检查路径
-    // =================================================
 
     if (lstat(
             path.c_str(),
@@ -287,9 +240,7 @@ bool Debug::removeDirectoryRecursive(
         return false;
     }
 
-    // =================================================
     // 如果不是目录，直接删除
-    // =================================================
 
     if (!S_ISDIR(st.st_mode))
     {
@@ -308,9 +259,7 @@ bool Debug::removeDirectoryRecursive(
         return true;
     }
 
-    // =================================================
     // 打开目录
-    // =================================================
 
     DIR *dir =
         opendir(path.c_str());
@@ -331,9 +280,7 @@ bool Debug::removeDirectoryRecursive(
 
     struct dirent *entry;
 
-    // =================================================
     // 遍历目录
-    // =================================================
 
     while ((entry = readdir(dir)) != nullptr)
     {
@@ -352,9 +299,7 @@ bool Debug::removeDirectoryRecursive(
             "/" +
             name;
 
-        // =================================================
         // 递归删除
-        // =================================================
 
         if (!removeDirectoryRecursive(
                 child_path))
@@ -363,25 +308,19 @@ bool Debug::removeDirectoryRecursive(
         }
     }
 
-    // =================================================
     // 关闭目录
-    // =================================================
 
     closedir(dir);
 
-    // =================================================
     // 如果子文件删除失败
     // 不删除父目录
-    // =================================================
 
     if (!success)
     {
         return false;
     }
 
-    // =================================================
     // 删除空目录
-    // =================================================
 
     if (rmdir(path.c_str()) != 0)
     {
@@ -405,11 +344,8 @@ bool Debug::removeDirectoryRecursive(
 }
 
 // 删除过期目录
-// =====================================================
 // 删除过期目录
-//
 // 目录结构：
-//
 // root_path/
 // ├── task_name/
 // │   ├── device_sn/
@@ -420,22 +356,16 @@ bool Debug::removeDirectoryRecursive(
 // │   │   └── YYYYMMDD/
 // │   └── device_sn/
 // └── task_name/
-//
 // 清理规则：
-//
 // 1. 同一个 device_sn 下日期目录 < 5 个：
 //    不执行 keep_days_ 过期删除。
-//
 // 2. 日期目录 >= 5 个：
 //    删除超过 keep_days_ 的日期目录。
-//
 // 3. root_path 总文件大小 > 10GB：
 //    跨 task/device 查找最老日期目录，删除后重新统计。
 //    直到 root_path <= 10GB。
-//
 // 注意：
 // 10GB 存储压力清理优先级高于“至少保留5个日期目录”。
-// =====================================================
 
 void Debug::removeExpiredDirectories(
     const std::string &root_path)
@@ -449,9 +379,7 @@ void Debug::removeExpiredDirectories(
         return;
     }
 
-    // =================================================
     // 配置
-    // =================================================
 
     constexpr uint64_t MAX_STORAGE_BYTES =
         10ULL *
@@ -461,9 +389,7 @@ void Debug::removeExpiredDirectories(
 
     constexpr size_t MIN_DATE_DIRECTORY_COUNT = 5;
 
-    // =================================================
     // 计算过期日期
-    // =================================================
 
     auto now =
         std::chrono::system_clock::now();
@@ -491,11 +417,8 @@ void Debug::removeExpiredDirectories(
         "%Y%m%d",
         &expire_tm);
 
-    // =================================================
     // 第一阶段
-    //
     // 按 keep_days_ 删除过期日期目录
-    // =================================================
 
     DIR *root_dir =
         opendir(root_path.c_str());
@@ -519,9 +442,7 @@ void Debug::removeExpiredDirectories(
 
     struct dirent *task_entry;
 
-    // =================================================
     // 第一层：task_name
-    // =================================================
 
     while ((task_entry = readdir(root_dir)) != nullptr)
     {
@@ -553,9 +474,7 @@ void Debug::removeExpiredDirectories(
             continue;
         }
 
-        // =================================================
         // 第二层：device_sn
-        // =================================================
 
         DIR *device_dir =
             opendir(task_path.c_str());
@@ -602,9 +521,7 @@ void Debug::removeExpiredDirectories(
                 continue;
             }
 
-            // =================================================
             // 获取日期目录
-            // =================================================
 
             std::vector<std::string> date_directories;
 
@@ -677,11 +594,8 @@ void Debug::removeExpiredDirectories(
 
             closedir(date_dir);
 
-            // =================================================
             // 日期目录少于5个
-            //
             // 不进行 keep_days_ 清理
-            // =================================================
 
             if (date_directories.size() <
                 MIN_DATE_DIRECTORY_COUNT)
@@ -698,9 +612,7 @@ void Debug::removeExpiredDirectories(
                 continue;
             }
 
-            // =================================================
             // 删除过期目录
-            // =================================================
 
             for (const auto &date_name :
                  date_directories)
@@ -736,11 +648,8 @@ void Debug::removeExpiredDirectories(
 
     closedir(root_dir);
 
-    // =================================================
     // 第二阶段
-    //
     // 检查 root_path 总存储大小
-    // =================================================
 
     auto calculateDirectorySize =
         [&](const std::string &path,
@@ -803,9 +712,7 @@ void Debug::removeExpiredDirectories(
         return total_size;
     };
 
-    // =================================================
     // 获取当前 root_path 大小
-    // =================================================
 
     uint64_t total_size =
         calculateDirectorySize(
@@ -819,10 +726,8 @@ void Debug::removeExpiredDirectories(
         << " GB"
         << std::endl;
 
-    // =================================================
     // 超过10GB
     // 不断删除最老日期目录
-    // =================================================
 
     while (total_size >
            MAX_STORAGE_BYTES)
@@ -831,10 +736,8 @@ void Debug::removeExpiredDirectories(
 
         std::string oldest_date_path;
 
-        // =================================================
         // 搜索整个 root_path
         // 找最老 YYYYMMDD
-        // =================================================
 
         DIR *task_dir =
             opendir(root_path.c_str());
@@ -872,9 +775,7 @@ void Debug::removeExpiredDirectories(
                 continue;
             }
 
-            // =================================================
             // device_sn
-            // =================================================
 
             DIR *device_dir =
                 opendir(task_path.c_str());
@@ -912,9 +813,7 @@ void Debug::removeExpiredDirectories(
                     continue;
                 }
 
-                // =================================================
                 // 日期目录
-                // =================================================
 
                 DIR *date_dir =
                     opendir(device_path.c_str());
@@ -974,9 +873,7 @@ void Debug::removeExpiredDirectories(
                         continue;
                     }
 
-                    // =================================================
                     // 找最老日期
-                    // =================================================
 
                     if (oldest_date.empty() ||
                         date_name < oldest_date)
@@ -997,10 +894,8 @@ void Debug::removeExpiredDirectories(
 
         closedir(task_dir);
 
-        // =================================================
         // 没找到日期目录
         // 防止死循环
-        // =================================================
 
         if (oldest_date_path.empty())
         {
@@ -1012,9 +907,7 @@ void Debug::removeExpiredDirectories(
             break;
         }
 
-        // =================================================
         // 删除最老日期目录
-        // =================================================
 
         std::cout
             << "[Debug] storage exceeds 10GB, "
@@ -1033,9 +926,7 @@ void Debug::removeExpiredDirectories(
             break;
         }
 
-        // =================================================
         // 重新计算 root_path 大小
-        // =================================================
 
         total_size =
             calculateDirectorySize(
@@ -1101,4 +992,3 @@ bool Debug::checkRootDiskSpace()
 
     return true;
 }
-

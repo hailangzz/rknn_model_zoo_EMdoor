@@ -7,7 +7,6 @@
 #include <unistd.h>
 #include "image_drawing.h"
 
-// carpet_detect_interface.cpp
 static DetectContext g_ctx;
 
 inline float estimateDistance(float x)
@@ -15,7 +14,6 @@ inline float estimateDistance(float x)
     float polyfit_result;
     polyfit_result = g_ctx.config.camera_z_axle_top_resize_rate * x;
     polyfit_result = g_ctx.config.camera_z_axle_polyfit_w0 * x * x + g_ctx.config.camera_z_axle_polyfit_w1 * x + g_ctx.config.camera_z_axle_polyfit_w2;
-    // y = 0.2220 x^2 + 0.8531 x + 0.1568
     return polyfit_result;
 }
 
@@ -44,7 +42,6 @@ bool carpet_model_init(const char *config_path)
     return true;
 }
 
-// ================= 保存结果图像 =================
 static int save_index = 0; // 静态自增计数器
 
 const char *save_dir = "./result_images";
@@ -54,7 +51,6 @@ bool carpet_detect_infer(const cv::Mat &img,
 {
     results.clear();
 
-    // ================= 基础检查 =================
     if (!g_ctx.initialized)
     {
         printf("[ERROR] model not initialized\n");
@@ -67,7 +63,6 @@ bool carpet_detect_infer(const cv::Mat &img,
         return false;
     }
 
-    // ================= 深拷贝，避免多线程 Mat 野指针 =================
     cv::Mat safe_img = img.clone();
 
     if (safe_img.empty() || safe_img.data == nullptr)
@@ -76,7 +71,6 @@ bool carpet_detect_infer(const cv::Mat &img,
         return false;
     }
 
-    // ================= 转 RGB =================
     cv::Mat img_rgb;
 
     if (safe_img.channels() == 4)
@@ -99,14 +93,12 @@ bool carpet_detect_infer(const cv::Mat &img,
         return false;
     }
 
-    // ================= 检查 RGB 图像 =================
     if (img_rgb.empty() || img_rgb.data == nullptr)
     {
         printf("[ERROR] img_rgb invalid\n");
         return false;
     }
 
-    // ================= 保证连续内存 =================
     if (!img_rgb.isContinuous())
     {
         printf("[WARN] img_rgb not continuous, clone again\n");
@@ -119,7 +111,6 @@ bool carpet_detect_infer(const cv::Mat &img,
         return false;
     }
 
-    // ================= 构建 RKNN 输入 =================
     image_buffer_t src_image;
     memset(&src_image, 0, sizeof(image_buffer_t));
 
@@ -145,7 +136,6 @@ bool carpet_detect_infer(const cv::Mat &img,
 
     memset(src_image.virt_addr, 0, buffer_size);
 
-    // ================= 拷贝图像数据 =================
     memcpy(src_image.virt_addr,
            img_rgb.data,
            buffer_size);
@@ -155,7 +145,6 @@ bool carpet_detect_infer(const cv::Mat &img,
     src_image.format = IMAGE_FORMAT_RGB888;
     src_image.size = buffer_size;
 
-    // ================= 推理 =================
     object_detect_result_list od_results;
     memset(&od_results, 0, sizeof(object_detect_result_list));
 
@@ -177,7 +166,6 @@ bool carpet_detect_infer(const cv::Mat &img,
     AI_DETECT_LOG("inference success, detect count=%d\n",
            od_results.count);
 
-    // ================= 后处理 =================
     float box_max_prop = 0.f;
 
     for (int i = 0; i < od_results.count; i++)
@@ -266,7 +254,6 @@ bool carpet_detect_infer(const cv::Mat &img,
         results.push_back(one);
     }
 
-    // ================= Debug 保存 =================
     if (g_ctx.debuger &&
         box_max_prop > g_ctx.config.debug_score_threshold)
     {
@@ -277,7 +264,6 @@ bool carpet_detect_infer(const cv::Mat &img,
             "carpet_detect");
     }
 
-    // ================= 释放 =================
     free(src_image.virt_addr);
     src_image.virt_addr = nullptr;
 
