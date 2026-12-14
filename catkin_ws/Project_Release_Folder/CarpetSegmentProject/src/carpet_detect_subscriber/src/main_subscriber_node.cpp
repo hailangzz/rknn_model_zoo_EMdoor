@@ -16,6 +16,12 @@ int main(int argc, char** argv)
     catch (const std::exception& e)
     {
         ROS_FATAL("Exception: %s", e.what());
+        return 1;
+    }
+    catch (...)
+    {
+        ROS_FATAL("Unknown exception");
+        return 1;
     }
 
     return 0;
