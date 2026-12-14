@@ -72,6 +72,14 @@ bool base_detect_infer(
     const Eigen::Vector3d &position,
     const Eigen::Quaterniond &q);
 
+/* ================= 无位姿推理 =================
+ * 位姿仅用于存图的空间位置采样（位姿变化到一定程度才存图）。
+ * 没有位姿输入时依然正常检测并输出结果，只是不做基于位置的存图。 */
+
+bool base_detect_infer(
+    const cv::Mat &img,
+    std::vector<ObjectCameraDetectResult> &results);
+
 /* ================= 释放 ================= */
 
 void base_model_release();

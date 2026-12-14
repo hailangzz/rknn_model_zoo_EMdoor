@@ -480,6 +480,27 @@ bool base_detect_infer(
         results);
 }
 
+// 无位姿推理：位姿只用于存图的空间位置采样，缺少位姿时仍正常检测，
+// 但无法判断位置变化，因此不做基于位置的存图。
+bool base_detect_infer(
+    const cv::Mat &img,
+    std::vector<ObjectCameraDetectResult> &results)
+{
+    if (!g_ctx.initialized || !g_ctx.g_pose_sampler || !g_ctx.debuger)
+    {
+        results.clear();
+        return false;
+    }
+
+    g_ctx.g_pose_sampler->IsPoseSaveImage = false;
+    g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_debug_images_path);
+
+    AI_DETECT_LOG("Calling real_detect_infer (no pose)\n");
+    return real_detect_infer(
+        img,
+        results);
+}
+
 // == == == == == == == == == == == == == == == == == == == == == == == == == == == == == ==
 //     模型释放 == == == == == == == == == == == == == == == == == == == == == == == == == == == == == ==
 
