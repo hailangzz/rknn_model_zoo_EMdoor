@@ -244,16 +244,22 @@ void BaseDetectNode::inferenceLoop()
         /* =====================================================
          * 获取 pose
          * ===================================================== */
+        // 位姿仅用于存图的空间位置采样；没有位姿时仍然正常检测，只是不做基于位置的存图
+        bool has_pose = false;
         {
             std::lock_guard<std::mutex> lock(pose_mutex_);
 
-            if (!has_pose_)
+            if (has_pose_)
             {
-                ROS_WARN_THROTTLE(5.0, "No pose received yet.");
-                continue;
+                current_pose = latest_pose_;
+                has_pose = true;
             }
+        }
 
-            current_pose = latest_pose_;
+        if (!has_pose)
+        {
+            ROS_WARN_THROTTLE(30.0, "No pose received yet: detection runs normally, "
+                                    "but pose-based image saving is disabled.");
         }
 
         /* =====================================================
@@ -276,7 +282,9 @@ void BaseDetectNode::inferenceLoop()
         /* ---------- 推理 ---------- */
         // ROS_DEBUG("base_detect_infer begin");
         // base_detect_infer(img, camera_coordinates_results_);
-        if (!base_detect_infer(img, camera_coordinates_results_, position, q))
+        if (!(has_pose
+                 ? base_detect_infer(img, camera_coordinates_results_, position, q)
+                 : base_detect_infer(img, camera_coordinates_results_)))
         {
             ROS_DEBUG("No valid object detected, skip publish");
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
