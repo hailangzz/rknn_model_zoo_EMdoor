@@ -1,4 +1,6 @@
 #include "debug.h"
+#include <mutex>
+#include <exception>
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -10,6 +12,17 @@
 
 static DetectContext g_ctx;
 
+// 保护 g_ctx.config 中可被热加载修改的运行期参数。
+// 写：监控线程 base_reload_runtime_config；读：推理线程 base_detect_infer / real_detect_infer。
+// 推理侧每帧通过 snapshotConfig() 拷贝一份快照，整帧只使用快照，不长时间持锁。
+static std::mutex g_cfg_mutex;
+
+static ConfigInfo snapshotConfig()
+{
+    std::lock_guard<std::mutex> lock(g_cfg_mutex);
+    return g_ctx.config;
+}
+
 bool base_model_init(const char *config_path)
 {
     if (g_ctx.initialized)
@@ -18,7 +31,12 @@ bool base_model_init(const char *config_path)
         return true;
     }
     std::string config_file_path(config_path);
-    g_ctx.config = readConfig(config_file_path);
+    g_ctx.config_path = config_file_path;
+    {
+        ConfigInfo init_cfg = readConfig(config_file_path);
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        g_ctx.config = init_cfg;
+    }
     if (g_ctx.config.model_path.empty())
     {
         printf("config load failed or model_path empty: %s\n", config_path);
@@ -48,12 +66,76 @@ bool base_model_init(const char *config_path)
     return true;
 }
 
+bool base_reload_runtime_config()
+{
+    if (!g_ctx.initialized)
+    {
+        printf("[cfg] reload skipped: model not initialized\n");
+        return false;
+    }
+    if (g_ctx.config_path.empty())
+    {
+        printf("[cfg] reload skipped: empty config path\n");
+        return false;
+    }
+
+    ConfigInfo new_cfg;
+    try
+    {
+        new_cfg = readConfig(g_ctx.config_path);
+    }
+    catch (const std::exception &e)
+    {
+        printf("[cfg] reload skipped: config parse error: %s\n", e.what());
+        return false;
+    }
+    if (new_cfg.model_path.empty())
+    {
+        printf("[cfg] reload skipped: config unreadable or incomplete\n");
+        return false;
+    }
+
+    // 仅热更新运行期参数（不重载模型 / 相机对象）
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        g_ctx.config.score_threshold = new_cfg.score_threshold;
+        g_ctx.config.debug_score_threshold = new_cfg.debug_score_threshold;
+        g_ctx.config.max_frame_threshold = new_cfg.max_frame_threshold;
+        g_ctx.config.BASE_AREA = new_cfg.BASE_AREA;
+        g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
+        g_ctx.config.save_images_path_spatial_location_val = new_cfg.save_images_path_spatial_location_val;
+        g_ctx.config.is_save_debug_images = new_cfg.is_save_debug_images;
+        g_ctx.config.fps_limit = new_cfg.fps_limit;
+        g_ctx.config.task_name = new_cfg.task_name;
+    }
+
+    if (g_ctx.debuger)
+    {
+        g_ctx.debuger->setSaveDebugImages(new_cfg.is_save_debug_images);
+        g_ctx.debuger->setFpsLimit(new_cfg.fps_limit);
+        if (new_cfg.is_save_debug_images)
+        {
+            g_ctx.debuger->checkRootDiskSpace();
+        }
+    }
+
+    printf("[cfg] reloaded: save_images=%d score=%.3f fps=%d BASE_AREA=%d\n",
+           new_cfg.is_save_debug_images ? 1 : 0,
+           new_cfg.score_threshold,
+           new_cfg.fps_limit,
+           new_cfg.BASE_AREA);
+    return true;
+}
+
 // 原始推理接口
 bool real_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results)
 {
     results.clear();
+
+    // 整帧使用同一份配置快照，避免与热加载线程并发读写 g_ctx.config
+    ConfigInfo cfg = snapshotConfig();
 
     // 安全检查
 
@@ -184,7 +266,7 @@ bool real_detect_infer(
 
         // 阈值过滤
         if (det->prop <
-            g_ctx.config.score_threshold)
+            cfg.score_threshold)
         {
             continue;
         }
@@ -268,7 +350,7 @@ bool real_detect_infer(
         fillCameraDetectResult(
             det,
             one,
-            g_ctx.config);
+            cfg);
 
         results.push_back(one);
 
@@ -296,11 +378,11 @@ bool real_detect_infer(
         {
             // target_status: 判断当前图像的目标状态
             TargetStatus target_status;
-            if (box_max_prop > g_ctx.config.score_threshold)
+            if (box_max_prop > cfg.score_threshold)
             {
                 target_status = TargetStatus::EXISTS;
             }
-            else if (box_max_prop > g_ctx.config.debug_score_threshold)
+            else if (box_max_prop > cfg.debug_score_threshold)
             {
                 target_status = TargetStatus::MIDDLE;
             }
@@ -312,7 +394,7 @@ bool real_detect_infer(
 
             g_ctx.debuger->updateSavedPoseImageCount(target_status); // 更新基于空间的，图像目标有效性计数
 
-            std::string task_name = g_ctx.config.task_name;
+            std::string task_name = cfg.task_name;
 
             std::string save_sample_info_string = g_ctx.debuger->set_ai_capture_save_info(g_ctx.debuger->device_id_sn, task_name, TargetStatusToStr(target_status), box_max_prop); // 设置AI自动化迭代的图像保存信息
 
@@ -383,6 +465,15 @@ bool base_detect_infer(
 
     // 判断是否需要保存/推理
 
+    // 路径字符串在锁内拷贝，防止与热加载线程的赋值并发
+    std::string debug_path;
+    std::string spatial_path;
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        debug_path = g_ctx.config.save_debug_images_path;
+        spatial_path = g_ctx.config.save_images_path_spatial_location_val;
+    }
+
     g_ctx.g_pose_sampler->IsPoseSaveImage =
         g_ctx.g_pose_sampler->NeedSaveFrame(
             position,
@@ -390,14 +481,14 @@ bool base_detect_infer(
     // 当空间位置状态，不符合图像存储条件时；
     if (!g_ctx.g_pose_sampler->IsPoseSaveImage)
     {
-        g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_debug_images_path);
+        g_ctx.debuger->setDebugImageSavePath(debug_path);
 
         AI_DETECT_LOG("skip infer, duplicated pose area\n");
     }
     // 当空间位置状态，符合图像存储条件时；
     else
     {
-        g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_images_path_spatial_location_val);
+        g_ctx.debuger->setDebugImageSavePath(spatial_path);
     }
 
     // 调用原始推理
@@ -419,8 +510,17 @@ bool base_detect_infer(
         return false;
     }
 
+    // 路径字符串在锁内拷贝，防止与热加载线程的赋值并发
+    std::string debug_path;
+    std::string spatial_path;
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        debug_path = g_ctx.config.save_debug_images_path;
+        spatial_path = g_ctx.config.save_images_path_spatial_location_val;
+    }
+
     g_ctx.g_pose_sampler->IsPoseSaveImage = false;
-    g_ctx.debuger->setDebugImageSavePath(g_ctx.config.save_debug_images_path);
+    g_ctx.debuger->setDebugImageSavePath(debug_path);
 
     AI_DETECT_LOG("Calling real_detect_infer (no pose)\n");
     return real_detect_infer(

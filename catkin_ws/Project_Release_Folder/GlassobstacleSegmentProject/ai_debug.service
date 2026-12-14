@@ -27,6 +27,7 @@ StandardError=journal
 
 # 停止服务时杀掉 launcher
 KillSignal=SIGTERM
+KillMode=control-group
 TimeoutStopSec=10
 
 [Install]

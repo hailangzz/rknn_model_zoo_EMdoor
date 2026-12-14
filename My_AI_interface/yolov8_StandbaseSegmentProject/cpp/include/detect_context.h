@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include "yolov8_detect.h"
 #include "transform_coordinates.h"
 #include "debug.h"
@@ -7,6 +8,7 @@
 struct DetectContext
 {
     bool initialized = false;
+    std::string config_path;
     ConfigInfo config;
     Detector *detector = nullptr;
     CameraParameters *camera_params = nullptr;

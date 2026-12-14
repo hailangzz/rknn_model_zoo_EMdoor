@@ -38,6 +38,10 @@ public:
     bool checkRootDiskSpace();
     void setSaveDebugImages(bool enable);
 
+    // 运行时更新存图帧率上限 / 存图根目录（热加载 cfg 时调用）
+    void setFpsLimit(int fps_limit);
+    void setDebugImageSavePath(const std::string &path);
+
 private:
 
     int keep_days_ = 5;
@@ -48,9 +52,10 @@ private:
 
     std::mutex mutex_;
     std::string debug_image_save_path_;
-    bool is_save_debug_image_=false;
+    // 监控线程(热加载/磁盘检查)写、推理线程读，必须为原子
+    std::atomic<bool> is_save_debug_image_{false};
 
     int fps_limit_ = 5;      //每秒图像存储帧数
     std::atomic<int64_t> last_save_time_ms_{0};
-    int save_interval_ms_; // 默认 5 FPS（每秒存储5帧）
+    std::atomic<int> save_interval_ms_{200}; // 默认 5 FPS（每秒存储5帧）
 };

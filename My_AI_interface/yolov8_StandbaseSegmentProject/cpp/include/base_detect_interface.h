@@ -69,4 +69,7 @@ bool base_detect_infer(
     std::vector<ObjectCameraDetectResult> &results);
 
 
+bool base_reload_runtime_config();
+
+
 void base_model_release();

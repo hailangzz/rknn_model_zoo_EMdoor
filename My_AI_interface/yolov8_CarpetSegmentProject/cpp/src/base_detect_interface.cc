@@ -1,5 +1,6 @@
 #include "debug.h"
 #include <mutex>
+#include <exception>
 #include "base_detect_interface.h"
 #include "detect_context.h"
 
@@ -104,7 +105,21 @@ bool base_reload_runtime_config()
         return false;
     }
 
-    ConfigInfo new_cfg = readConfig(g_ctx.config_path);
+    ConfigInfo new_cfg;
+    try
+    {
+        new_cfg = readConfig(g_ctx.config_path);
+    }
+    catch (const std::exception &e)
+    {
+        printf("[cfg] reload skipped: config parse error: %s\n", e.what());
+        return false;
+    }
+    if (new_cfg.model_path.empty())
+    {
+        printf("[cfg] reload skipped: config unreadable or incomplete\n");
+        return false;
+    }
 
     // 仅热更新运行期参数（不重载模型 / 相机对象）
     {

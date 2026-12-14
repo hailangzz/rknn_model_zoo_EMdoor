@@ -6,8 +6,10 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <mutex>
+#include <exception>
 
 #include "image_drawing.h"
+#include "map.h"
 
 static DetectContext g_ctx;
 static std::mutex g_ctx_mutex;
@@ -25,6 +27,7 @@ bool base_model_init(const char *config_path)
     try
     {
         std::string config_file_path(config_path);
+        g_ctx.config_path = config_file_path;
         g_ctx.config = readConfig(config_file_path);
         if (g_ctx.config.model_path.empty())
         {
@@ -42,6 +45,7 @@ bool base_model_init(const char *config_path)
     g_ctx.debuger->checkRootDiskSpace();
     g_ctx.debuger->removeExpiredDirectories(
         g_ctx.config.save_debug_images_path);
+        g_ctx.g_pose_sampler = new visual_localization::PoseSampler();
         g_ctx.initialized = true;
 
         printf("liquid_model_init success\n");
@@ -54,6 +58,8 @@ bool base_model_init(const char *config_path)
         delete g_ctx.detector;
         delete g_ctx.camera_params;
         delete g_ctx.debuger;
+        delete g_ctx.g_pose_sampler;
+        g_ctx.g_pose_sampler = nullptr;
         g_ctx.detector = nullptr;
         g_ctx.camera_params = nullptr;
         g_ctx.debuger = nullptr;
@@ -62,10 +68,77 @@ bool base_model_init(const char *config_path)
     }
 }
 
-bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult> &results)
+bool base_reload_runtime_config()
 {
-    std::lock_guard<std::mutex> lock(g_ctx_mutex);
+    std::string config_path;
+    {
+        std::lock_guard<std::mutex> lock(g_ctx_mutex);
+        if (!g_ctx.initialized)
+        {
+            printf("[cfg] reload skipped: model not initialized\n");
+            return false;
+        }
+        config_path = g_ctx.config_path;
+    }
+    if (config_path.empty())
+    {
+        printf("[cfg] reload skipped: empty config path\n");
+        return false;
+    }
 
+    ConfigInfo new_cfg;
+    try
+    {
+        new_cfg = readConfig(config_path);
+    }
+    catch (const std::exception &e)
+    {
+        printf("[cfg] reload skipped: config parse error: %s\n", e.what());
+        return false;
+    }
+    if (new_cfg.model_path.empty())
+    {
+        printf("[cfg] reload skipped: config unreadable or incomplete\n");
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(g_ctx_mutex);
+    if (!g_ctx.initialized)
+    {
+        return false;
+    }
+
+    // 仅热更新运行期参数（不重载模型 / 相机对象）
+    g_ctx.config.score_threshold = new_cfg.score_threshold;
+    g_ctx.config.debug_score_threshold = new_cfg.debug_score_threshold;
+    g_ctx.config.max_frame_threshold = new_cfg.max_frame_threshold;
+    g_ctx.config.BASE_AREA = new_cfg.BASE_AREA;
+    g_ctx.config.save_debug_images_path = new_cfg.save_debug_images_path;
+    g_ctx.config.is_save_debug_images = new_cfg.is_save_debug_images;
+    g_ctx.config.fps_limit = new_cfg.fps_limit;
+
+    if (g_ctx.debuger)
+    {
+        g_ctx.debuger->setDebugImageSavePath(new_cfg.save_debug_images_path);
+        g_ctx.debuger->setSaveDebugImages(new_cfg.is_save_debug_images);
+        g_ctx.debuger->setFpsLimit(new_cfg.fps_limit);
+        if (new_cfg.is_save_debug_images)
+        {
+            g_ctx.debuger->checkRootDiskSpace();
+        }
+    }
+
+    printf("[cfg] reloaded: save_images=%d score=%.3f fps=%d BASE_AREA=%d\n",
+           new_cfg.is_save_debug_images ? 1 : 0,
+           new_cfg.score_threshold,
+           new_cfg.fps_limit,
+           new_cfg.BASE_AREA);
+    return true;
+}
+
+// 推理主体：调用方必须已持有 g_ctx_mutex。
+static bool detect_locked(const cv::Mat &img, std::vector<ObjectCameraDetectResult> &results, bool allow_save)
+{
     results.clear();
 
     if (!g_ctx.initialized || !g_ctx.detector || !g_ctx.camera_params || img.empty())
@@ -192,7 +265,7 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
         results.push_back(one);
     }
 
-    if (g_ctx.debuger && box_max_prop > g_ctx.config.debug_score_threshold)
+    if (allow_save && g_ctx.debuger && box_max_prop > g_ctx.config.debug_score_threshold)
     {
         g_ctx.debuger->saveIfDetected(img, "liquid_detect");
     }
@@ -222,6 +295,30 @@ bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult>
     return !results.empty();
 }
 
+// 位姿只用于存图的空间位置采样：缺位姿时依然正常检测，只是不存图。
+bool base_detect_infer(const cv::Mat &img, std::vector<ObjectCameraDetectResult> &results)
+{
+    std::lock_guard<std::mutex> lock(g_ctx_mutex);
+    return detect_locked(img, results, false);
+}
+
+// 推理本身不依赖位姿；位置/朝向变化达到阈值（新区域）时才允许存图。
+bool base_detect_infer(
+    const cv::Mat &img,
+    std::vector<ObjectCameraDetectResult> &results,
+    const Eigen::Vector3d &position,
+    const Eigen::Quaterniond &q)
+{
+    std::lock_guard<std::mutex> lock(g_ctx_mutex);
+
+    bool need_save = false;
+    if (g_ctx.initialized && g_ctx.g_pose_sampler)
+    {
+        need_save = g_ctx.g_pose_sampler->NeedSaveFrame(position, q);
+    }
+    return detect_locked(img, results, need_save);
+}
+
 void base_model_release()
 {
     std::lock_guard<std::mutex> lock(g_ctx_mutex);
@@ -234,7 +331,9 @@ void base_model_release()
     delete g_ctx.detector;
     delete g_ctx.camera_params;
     delete g_ctx.debuger;
+    delete g_ctx.g_pose_sampler;
 
+    g_ctx.g_pose_sampler = nullptr;
     g_ctx.detector = nullptr;
     g_ctx.camera_params = nullptr;
     g_ctx.debuger = nullptr;

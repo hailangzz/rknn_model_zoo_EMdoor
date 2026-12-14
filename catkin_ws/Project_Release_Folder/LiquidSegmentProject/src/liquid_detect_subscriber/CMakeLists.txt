@@ -8,12 +8,14 @@ find_package(catkin REQUIRED COMPONENTS
   roscpp
   std_msgs
   sensor_msgs
+  geometry_msgs
   cv_bridge
   liquid_detect_msgs
 )
 
 # OpenCV（cv_bridge 依赖）
 find_package(OpenCV REQUIRED)
+find_package(Eigen3 REQUIRED)
 
 # ------------------------------------------------
 # catkin package 声明
@@ -23,6 +25,7 @@ catkin_package(
     roscpp
     std_msgs
     sensor_msgs
+    geometry_msgs
     cv_bridge
     liquid_detect_msgs
 )
@@ -34,6 +37,7 @@ include_directories(
   include
   ${catkin_INCLUDE_DIRS}
   ${OpenCV_INCLUDE_DIRS}
+  ${EIGEN3_INCLUDE_DIRS}
 )
 
 # ------------------------------------------------
@@ -60,6 +64,7 @@ target_link_libraries(main_liquid_detect_subscriber_node
   ${CMAKE_CURRENT_SOURCE_DIR}/lib/librknn_liquid_detect.so
   ${CMAKE_CURRENT_SOURCE_DIR}/lib/librknnrt.so
   ${CMAKE_CURRENT_SOURCE_DIR}/lib/librga.so
+  ${EIGEN3_LIBRARIES}
 )
 
 # ------------------------------------------------
