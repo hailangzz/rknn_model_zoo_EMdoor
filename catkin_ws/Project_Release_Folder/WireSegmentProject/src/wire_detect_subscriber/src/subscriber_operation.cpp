@@ -347,10 +347,14 @@ void BaseDetectNode::inferenceLoop()
 /* ============ 资源释放 ============ */
 void BaseDetectNode::shutdown()
 {
-    if (!running_)
-        return;
-
-    running_ = false;
+    {
+        // 在 frame_mutex_ 下修改标志再通知：否则推理线程刚判断完条件为假、尚未进入 wait 时
+        // 会丢失这次唤醒，join() 永久阻塞
+        std::lock_guard<std::mutex> lock(frame_mutex_);
+        if (!running_)
+            return;
+        running_ = false;
+    }
     frame_cv_.notify_all();
 
     if (infer_thread_.joinable())
