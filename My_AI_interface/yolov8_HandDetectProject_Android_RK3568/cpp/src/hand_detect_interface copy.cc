@@ -93,7 +93,7 @@ HandDetectResult hand_detect_interface(AndroidImageNV21* image_object_input,
             image_object_input->image_width,
             image_object_input->image_height
         );
-        
+
         // 3. 保存结果：确保线程安全
         if (is_save_images) {
             std::lock_guard<std::mutex> debug_lock(debug_mutex);

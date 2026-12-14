@@ -22,7 +22,7 @@ class MotionTracker
       }
 
       void update(std::vector<ObjectCameraDetectResult>& detections);
-      
+
 
   private:
       std::vector<Track> tracks;
@@ -31,5 +31,5 @@ class MotionTracker
       cv::Point2f get_center(const cv::Rect2f& r);
       float center_distance(const cv::Rect2f& a, const cv::Rect2f& b);
       float compute_iou(const cv::Rect2f& a, const cv::Rect2f& b);
-      
+
   };

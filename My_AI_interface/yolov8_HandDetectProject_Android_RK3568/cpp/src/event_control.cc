@@ -43,7 +43,7 @@ bool HandDetectStateController::update(bool detected) {
         counter_ = std::max(counter_ - 1, 0);
     }
 
-    
+
 
     bool new_event_state = (counter_ >= identification_number_);
 
@@ -105,8 +105,8 @@ bool HandDetectStateController::update(bool detected) {
 //     } else {
 //         counter_ = std::max(counter_ - 1, 0);
 //     }
-//     std::cout << "[Counter] detected = " << detected 
-//               << ", prev_counter = " << prev_counter 
+//     std::cout << "[Counter] detected = " << detected
+//               << ", prev_counter = " << prev_counter
 //               << ", counter_ = " << counter_ << "\n";
 
 //     bool new_event_state = (counter_ >= identification_number_);

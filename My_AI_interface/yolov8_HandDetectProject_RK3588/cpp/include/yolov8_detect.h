@@ -37,14 +37,14 @@ class Detector {
     public:
         Detector(const ConfigInfo& config);
         ~Detector();
-        
+
         int inference_yolov8_model(image_buffer_t* img, object_detect_result_list* od_results);
-        // bool infer_nv21_image_data(const uint8_t* nv21_input, int src_w, int src_h);    
+        // bool infer_nv21_image_data(const uint8_t* nv21_input, int src_w, int src_h);
         bool infer_nv21_image_data(image_buffer_t &img_buf);
         std::vector<object_detect_result> object_detect_result_list_;
-        
+
     private:
-        
+
         int init_yolov8_model(const char* model_path);
         int release_yolov8_model();
 
@@ -54,7 +54,7 @@ class Detector {
         rknn_app_context_t rknn_app_ctx_;
         image_buffer_t src_image_;
         const std::string config_file_ = "./config/cfg.txt"; // 模型参数文件
-        
+
 
 };
 

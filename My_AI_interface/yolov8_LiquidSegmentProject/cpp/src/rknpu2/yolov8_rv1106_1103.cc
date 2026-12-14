@@ -132,19 +132,19 @@ int init_yolov8_model(const char *model_path, rknn_app_context_t *app_ctx)
     app_ctx->output_attrs = (rknn_tensor_attr *)malloc(io_num.n_output * sizeof(rknn_tensor_attr));
     memcpy(app_ctx->output_attrs, output_attrs, io_num.n_output * sizeof(rknn_tensor_attr));
 
-    if (input_attrs[0].fmt == RKNN_TENSOR_NCHW) 
+    if (input_attrs[0].fmt == RKNN_TENSOR_NCHW)
     {
         printf("model is NCHW input fmt\n");
         app_ctx->model_channel = input_attrs[0].dims[1];
         app_ctx->model_height  = input_attrs[0].dims[2];
         app_ctx->model_width   = input_attrs[0].dims[3];
-    } else 
+    } else
     {
         printf("model is NHWC input fmt\n");
         app_ctx->model_height  = input_attrs[0].dims[1];
         app_ctx->model_width   = input_attrs[0].dims[2];
         app_ctx->model_channel = input_attrs[0].dims[3];
-    } 
+    }
 
     printf("model input height=%d, width=%d, channel=%d\n",
            app_ctx->model_height, app_ctx->model_width, app_ctx->model_channel);
@@ -153,7 +153,7 @@ int init_yolov8_model(const char *model_path, rknn_app_context_t *app_ctx)
 }
 
 int release_yolov8_model(rknn_app_context_t *app_ctx)
-{    
+{
     if (app_ctx->input_attrs != NULL)
     {
         free(app_ctx->input_attrs);
@@ -190,7 +190,7 @@ int inference_yolov8_model(rknn_app_context_t *app_ctx, image_buffer_t *img, obj
     const float nms_threshold = NMS_THRESH;      // 默认的NMS阈值
     const float box_conf_threshold = BOX_THRESH; // 默认的置信度阈值
     int bg_color = 114;
-    
+
     if ((!app_ctx) || !(img) || (!od_results))
     {
         return -1;

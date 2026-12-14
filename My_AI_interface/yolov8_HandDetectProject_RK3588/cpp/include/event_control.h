@@ -1,9 +1,9 @@
 #pragma once
 
-#include <cmath>  
+#include <cmath>
 #include <algorithm>
 #include <chrono>
-#include <iostream> 
+#include <iostream>
 
 class HandDetectStateController{
 

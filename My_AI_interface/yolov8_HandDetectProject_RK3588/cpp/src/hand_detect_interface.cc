@@ -63,7 +63,7 @@ HandDetectResult hand_detect_interface(
     HandDetectCameraInfo camera_info,
     bool is_save_images
 ) {
-    try {        
+    try {
         // ---------- 1. 输入检查 ----------
         if (!image_object_input || image_object_input->empty()) {
             LOGE("Invalid Mat input!");
@@ -98,7 +98,7 @@ HandDetectResult hand_detect_interface(
 
         {
             std::lock_guard<std::mutex> lock(detector_mutex);
-            is_exist_hand = detector.infer_nv21_image_data(img_buf); 
+            is_exist_hand = detector.infer_nv21_image_data(img_buf);
             // 👉 建议改名 infer_rgb_image_data
         }
 
@@ -123,7 +123,7 @@ HandDetectResult hand_detect_interface(
             center_y = getConfig().bottom_center_y;
             axes_w   = getConfig().bottom_axes_w;
             axes_h   = getConfig().bottom_axes_h;
-        }        
+        }
         else {
             LOGE("Unknown camera_info!");
             return HandDetectResult::NoHand;
@@ -133,7 +133,7 @@ HandDetectResult hand_detect_interface(
         std::vector<object_detect_result> filtered_results;
         {
             std::lock_guard<std::mutex> lock(detector_mutex);
-            for (const auto& obj : detector.object_detect_result_list_) 
+            for (const auto& obj : detector.object_detect_result_list_)
                 {
                     const image_rect_t& box = obj.box;
 
@@ -150,7 +150,7 @@ HandDetectResult hand_detect_interface(
 
                     if (valid)
                         filtered_results.push_back(obj);
-                }          
+                }
         }
 
         {

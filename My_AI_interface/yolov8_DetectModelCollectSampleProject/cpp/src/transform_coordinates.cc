@@ -249,8 +249,8 @@ bool CameraParameters::pixelToCameraXYZGround(
 //         camera_coordinates.Y = 0.0f;
 //         camera_coordinates.Z = -(t * Zd);
 
-        
-        
+
+
 
 //         return true;
 //     }
@@ -335,7 +335,7 @@ bool CameraParameters::XYZGroundTopixel(single_pixel_camera_coordinates P,float 
 
 bool CameraParameters::ObjectboxToCameraXYZ(image_rect_t object_rect, box_camera_coordinates &camera_coordinates){
 
-        
+
     // printf("enter ObjectboxToCameraXYZ: left=%d, top=%d, right=%d, bottom=%d\n",
     //        object_rect.left, object_rect.top, object_rect.right, object_rect.bottom);
 
@@ -395,7 +395,7 @@ bool CameraParameters::ObjectboxToCameraXYZ(image_rect_t object_rect, box_camera
     sample_edge(object_rect.left, object_rect.bottom,
                 object_rect.left, object_rect.top);
 
-    
+
     // // ------------------- 打印 camera_coordinates -------------------
     // printf("Corner points:\n");  //Z轴为原始尺寸时
     // printf("  left_top     : X=%.3f, Y=%.3f, Z=%.3f\n",

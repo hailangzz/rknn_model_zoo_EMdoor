@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
 
     # if YUV420_NV21
         AndroidImageNV21 image_input;
-        
+
         image_input = load_image_to_nv21(image_path);
 
         bool is_save_images = true;
@@ -92,10 +92,10 @@ int main(int argc, char** argv) {
         // 2. 预处理
         std::vector<float> input_data = preprocess_image(img, config_info.input_width, config_info.input_height);
         std::vector<PalmBox>  results = detector.infer(input_data);
-    
+
     #endif
 
-    
+
 
 
     return 0;

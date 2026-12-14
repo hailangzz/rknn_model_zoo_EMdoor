@@ -67,7 +67,7 @@ static bool makeDirsRecursive(const std::string& path)
 DebugNv21Saver::DebugNv21Saver(const std::string& save_dir)
         : save_dir_(save_dir), frame_count_(0)
 {
-    
+
     checkRootDiskSpace();
     removeExpiredDirectories(save_dir_);
 if (!ensureDirectory(save_dir_)) {
@@ -144,7 +144,7 @@ void DebugNv21Saver::saveRgbFrame(const AndroidImageNV21& img)
     catch (const cv::Exception& e) {
         LOGE("[Debug] OpenCV exception: %s", e.what());
         // LOGE("[Debug] OpenCV exception: " << e.what());
-        
+
     }
     catch (const std::exception& e) {
         LOGE("[Debug] std exception: %s", e.what());
@@ -196,7 +196,7 @@ void DebugNv21Saver::saveRgbFrameDetect(image_buffer_t* img, std::vector<object_
                 continue; // 坐标无效，跳过
             }
 
-            
+
             // 绘制矩形框
             draw_rectangle(img, x1, y1, x2 - x1, y2 - y1, COLOR_BLUE, 3);
             sprintf(text, "%s %.1f%%", coco_cls_to_name(obj.cls_id), obj.prop * 100);
@@ -234,7 +234,7 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
         int x2 = std::min(img_w, obj.box.right);
         int y2 = std::min(img_h, obj.box.bottom);
 
-        std::cout << " x1=" << x1 
+        std::cout << " x1=" << x1
                   << " y1=" << y1
                   << " x1=" << x1
                   << " y2=" << y2
@@ -252,10 +252,10 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
 
         // // 绘制置信度和类别
         // std::ostringstream ss;
-        // ss << "cls:" << obj.cls_id 
+        // ss << "cls:" << obj.cls_id
         //    << " prop:" << std::fixed << std::setprecision(2) << obj.prop;
-        
-        
+
+
 
         // cv::putText(image, ss.str(), cv::Point(x1, std::max(0, y1 - 5)),
         //             cv::FONT_HERSHEY_SIMPLEX, 0.5,
@@ -268,9 +268,9 @@ void DebugNv21Saver::drawPalmBoxes(cv::Mat& image, const std::vector<object_dete
         // 可选：绘制相机坐标
         /*
         std::ostringstream ss_cam;
-        ss_cam << "cam:(" 
-               << obj.camera_coordinates.x << "," 
-               << obj.camera_coordinates.y << "," 
+        ss_cam << "cam:("
+               << obj.camera_coordinates.x << ","
+               << obj.camera_coordinates.y << ","
                << obj.camera_coordinates.z << ")";
         cv::putText(image, ss_cam.str(), cv::Point(x1, std::max(0, y2 + 15)),
                     cv::FONT_HERSHEY_SIMPLEX, 0.5,
@@ -288,7 +288,7 @@ cv::Mat DebugNv21Saver::plotDetectBoxsMat(cv::Mat & image_mat,
     for (size_t i = 0; i < boxes.size(); i++) {
         const object_detect_result& obj = boxes[i];
 
-        std::cout << "Box " << i 
+        std::cout << "Box " << i
                   << ": prop=" << obj.prop
                   << " cls_id=" << obj.cls_id
                   << " left=" << obj.box.left

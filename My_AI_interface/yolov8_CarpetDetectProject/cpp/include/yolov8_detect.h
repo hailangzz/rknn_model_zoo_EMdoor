@@ -37,11 +37,11 @@ class Detector {
     public:
         Detector(const ConfigInfo& config);
         ~Detector();
-        
+
         int inference_yolov8_model(image_buffer_t* img, object_detect_result_list* od_results);
 
     private:
-        
+
         int init_yolov8_model(const char* model_path);
         int release_yolov8_model();
 

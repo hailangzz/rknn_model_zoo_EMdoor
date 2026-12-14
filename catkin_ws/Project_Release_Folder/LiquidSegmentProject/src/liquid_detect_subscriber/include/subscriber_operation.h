@@ -3,6 +3,7 @@
 #include <ros/ros.h>
 #include <atomic>
 #include <sensor_msgs/Image.h>
+#include <geometry_msgs/PoseWithCovarianceStamped.h>
 #include <cv_bridge/cv_bridge.h>
 #include <opencv2/opencv.hpp>
 
@@ -24,6 +25,7 @@ public:
 private:
     /* ============ ROS 回调 ============ */
     void imageCallback(const sensor_msgs::ImageConstPtr &msg);
+    void poseCallback(const geometry_msgs::PoseWithCovarianceStampedConstPtr &msg);
 
     /* ============ 推理主循环 ============ */
     void inferenceLoop();
@@ -39,7 +41,9 @@ private:
     /* ============ ROS ============ */
     ros::NodeHandle nh_;
     ros::Subscriber image_sub_;
+    ros::Subscriber pose_sub_;
     const std::string image_sub_topic_ = "camera/color/image_raw";
+    const std::string pose_sub_topic_ = "/pose_with_cov";
 
     /* ============ 推理线程 ============ */
     std::thread infer_thread_;
@@ -49,6 +53,11 @@ private:
     std::atomic<bool> infer_enable_{false};
     const std::string infer_enable_param_ = "/task_manager/AI/liquid_inspection_enable"; // ROS param 名
     std::thread rosparam_monitor_thread_;                                             // 新增：监控开关参数线程
+
+    /* ============ Pose 缓存（仅用于存图的位姿采样，不影响检测） ============ */
+    geometry_msgs::PoseWithCovarianceStamped latest_pose_;
+    std::mutex pose_mutex_;
+    bool has_pose_ = false;
 
     /* ============ 图像缓冲 ============ */
     cv::Mat latest_frame_;

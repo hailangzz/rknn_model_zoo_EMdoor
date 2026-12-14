@@ -79,7 +79,7 @@ void smoothContour(
 void fillCameraDetectResult(const object_detect_result* det, ObjectCameraDetectResult& one, ConfigInfo & config);
 
 void filter_mask_contours(const std::vector<std::vector<cv::Point>> &input_contours,std::vector<std::vector<cv::Point>> &output_contours);
-// bool isEdgePointValid(const ObjectCameraDetectResult& one, float max_dist); 
-bool isEdgePointValid(const ObjectCameraDetectResult& one, float max_dist, size_t min_points);  
+// bool isEdgePointValid(const ObjectCameraDetectResult& one, float max_dist);
+bool isEdgePointValid(const ObjectCameraDetectResult& one, float max_dist, size_t min_points);
 
 #endif //_RKNN_YOLOV8_DEMO_POSTPROCESS_H_

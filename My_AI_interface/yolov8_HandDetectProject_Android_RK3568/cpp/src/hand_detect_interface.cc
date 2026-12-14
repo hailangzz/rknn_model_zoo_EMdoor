@@ -112,8 +112,8 @@ struct timeval start_time, stop_time;
 //         //     image_object_input->image_height
 //         // );
 //         bool is_exist_hand = detector.infer_nv21_image_data(img_buf);
-        
-        
+
+
 //         // 3. 保存结果：确保线程安全
 //         if (is_save_images) {
 //             std::lock_guard<std::mutex> debug_lock(debug_mutex);
@@ -209,7 +209,7 @@ HandDetectResult hand_detect_interface(
             std::lock_guard<std::mutex> lock(detector_mutex); // 保护 object_detect_result_list_
             for (const auto& obj : detector.object_detect_result_list_)
             {
-                const image_rect_t& box = obj.box;           
+                const image_rect_t& box = obj.box;
 
                 bool valid = bboxEllipseOverlapRatio(
                     box.left, box.top, box.right, box.bottom,
@@ -245,7 +245,7 @@ HandDetectResult hand_detect_interface(
             free(img_buf.virt_addr);
             img_buf.virt_addr = NULL;
         }
-        
+
 
         // return is_exist_hand
         //        ? HandDetectResult::HandDetected

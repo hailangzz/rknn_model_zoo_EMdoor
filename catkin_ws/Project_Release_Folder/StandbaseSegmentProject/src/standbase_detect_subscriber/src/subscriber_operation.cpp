@@ -513,9 +513,21 @@ void BaseDetectNode::convertToMsg(
 /* ============ ROS 参数监控线程 ============ */
 void BaseDetectNode::rosparamMonitorLoop()
 {
-    ros::Rate rate(1.0); // 每秒读取一次
+    ros::Rate rate(1.0); // 每秒读取一次 rosparam
+    // 每 15s 热加载一次 cfg.txt：留足手动改 cfg 的时间，也避免频繁 IO
+    constexpr int kCfgReloadIntervalTicks = 15;
+    int tick = 0; // init 刚读过 cfg，约 15s 后才首次热加载
     while (ros::ok() && running_)
     {
+        if (++tick > kCfgReloadIntervalTicks)
+        {
+            tick = 1;
+            if (!base_reload_runtime_config())
+            {
+                ROS_WARN_THROTTLE(60.0, "base_reload_runtime_config failed");
+            }
+        }
+
         bool param_val = false;
         if (nh_.getParam(infer_enable_param_, param_val))
         {

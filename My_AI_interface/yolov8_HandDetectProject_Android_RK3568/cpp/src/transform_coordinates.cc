@@ -228,7 +228,7 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
 //         // float reconver_pixel_u,reconver_pixel_v;
 //         // XYZGroundTopixel(camera_coordinates,reconver_pixel_u,reconver_pixel_v);
 
-        
+
 
 //         // printf("Pixel: u=%.2f v=%.2f\n", u, v);
 //         // printf("[Intrinsic]\n");
@@ -236,7 +236,7 @@ bool CameraParameters::pixelToCameraXYZGround(float u_scaled, float v_scaled, si
 //         // printf("reconver Pixel: reconver_pixel_u=%.2f reconver_pixel_v=%.2f\n", reconver_pixel_u, reconver_pixel_v);
 //         // printf("[Intrinsic]\n");
 
-        
+
 //         // printf("fx=%.6f fy=%.6f cx=%.6f cy=%.6f\n",
 //         //         fx, fy, cx, cy);
 

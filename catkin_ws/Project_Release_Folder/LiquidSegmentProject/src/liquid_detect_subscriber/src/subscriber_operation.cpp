@@ -39,6 +39,7 @@ BaseDetectNode::BaseDetectNode(ros::NodeHandle& nh)
     {
       nh_ = nh;
       has_new_frame_ = false;
+      has_pose_ = false;
       running_ = true;
       infer_enable_ = false;  // 默认允许推理
     nh_.param<bool>("publish_debug_image", publish_debug_image_, true);
@@ -52,6 +53,7 @@ BaseDetectNode::BaseDetectNode(ros::NodeHandle& nh)
 
       /* 订阅图像 */
       image_sub_ = nh_.subscribe( image_sub_topic_, 1, &BaseDetectNode::imageCallback, this);
+      pose_sub_ = nh_.subscribe(pose_sub_topic_, 1, &BaseDetectNode::poseCallback, this);
 
       //  新增：发布检测结果
       detect_result_pub_ = nh_.advertise<liquid_detect_msgs::ObjectCameraDetectResultArray>( detect_result_pub_topic_, 1);
@@ -105,6 +107,12 @@ void BaseDetectNode::imageCallback(const sensor_msgs::ImageConstPtr& msg)
         }
     }
 
+void BaseDetectNode::poseCallback(const geometry_msgs::PoseWithCovarianceStampedConstPtr& msg)
+{
+    std::lock_guard<std::mutex> lock(pose_mutex_);
+    latest_pose_ = *msg;
+    has_pose_ = true;
+}
 
     /* ============ 推理主循环 ============ */
 void BaseDetectNode::inferenceLoop()
@@ -130,8 +138,41 @@ void BaseDetectNode::inferenceLoop()
             has_new_frame_ = false;
         }
 
+        /* ---------- 获取 pose（只用于存图采样，没有 pose 时检测照常运行） ---------- */
+        geometry_msgs::PoseWithCovarianceStamped current_pose;
+        bool has_pose = false;
+        {
+            std::lock_guard<std::mutex> lock(pose_mutex_);
+            if (has_pose_)
+            {
+                current_pose = latest_pose_;
+                has_pose = true;
+            }
+        }
+
+        if (!has_pose)
+        {
+            ROS_WARN_THROTTLE(30.0, "No pose received yet: detection runs normally, "
+                                    "but pose-based image saving is disabled.");
+        }
+
+        const Eigen::Vector3d position(
+            current_pose.pose.pose.position.x,
+            current_pose.pose.pose.position.y,
+            current_pose.pose.pose.position.z);
+
+        const Eigen::Quaterniond q(
+            current_pose.pose.pose.orientation.w,
+            current_pose.pose.pose.orientation.x,
+            current_pose.pose.pose.orientation.y,
+            current_pose.pose.pose.orientation.z);
+
         /* ---------- 推理 ---------- */
-        if (!base_detect_infer(img, camera_coordinates_results_))
+        const bool infer_ret = has_pose
+            ? base_detect_infer(img, camera_coordinates_results_, position, q)
+            : base_detect_infer(img, camera_coordinates_results_);
+
+        if (!infer_ret)
             {
                 ROS_DEBUG("No valid object detected, skip publish");
                 continue;
@@ -306,9 +347,21 @@ void BaseDetectNode::convertToMsg(
 /* ============ ROS 参数监控线程 ============ */
 void BaseDetectNode::rosparamMonitorLoop()
 {
-    ros::Rate rate(1.0);
+    ros::Rate rate(1.0); // 每秒读取一次 rosparam
+    // 每 15s 热加载一次 cfg.txt：留足手动改 cfg 的时间，也避免频繁 IO
+    constexpr int kCfgReloadIntervalTicks = 15;
+    int tick = 0; // init 刚读过 cfg，约 15s 后才首次热加载
     while (ros::ok() && running_)
     {
+        if (++tick > kCfgReloadIntervalTicks)
+        {
+            tick = 1;
+            if (!base_reload_runtime_config())
+            {
+                ROS_WARN_THROTTLE(60.0, "base_reload_runtime_config failed");
+            }
+        }
+
         bool param_val = false;
         if (nh_.getParam(infer_enable_param_, param_val))
         {

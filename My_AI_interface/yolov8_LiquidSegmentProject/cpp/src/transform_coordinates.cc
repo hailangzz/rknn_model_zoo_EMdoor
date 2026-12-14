@@ -250,8 +250,8 @@ bool CameraParameters::pixelToCameraXYZGround(
 //         camera_coordinates.Y = 0.0f;
 //         camera_coordinates.Z = -(t * Zd);
 
-        
-        
+
+
 
 //         return true;
 //     }
@@ -384,7 +384,7 @@ bool CameraParameters::ObjectboxToCameraXYZ(
         det->camera_coordinates.add_edge_point_num = 0;
     }
 
-    
+
 
 
     // 统计总边缘点数量
@@ -392,7 +392,7 @@ bool CameraParameters::ObjectboxToCameraXYZ(
     for (const auto &contour : contours_mark_point) total_points += static_cast<int>(contour.size());
     if (total_points == 0) return true;
 
-    
+
     // 分配内存
     det->camera_coordinates.add_edge_point_single_pixel_camera_coordinates =
         (single_pixel_camera_coordinates *)malloc(
@@ -450,7 +450,7 @@ bool CameraParameters::ObjectboxToCameraXYZ(
     //     printf("Left Top: invalid\n");
     // }
 
-   
+
 
 
     return true;

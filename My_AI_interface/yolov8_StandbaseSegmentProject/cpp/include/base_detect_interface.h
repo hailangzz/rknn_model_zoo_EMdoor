@@ -77,6 +77,10 @@ bool base_detect_infer(
     const cv::Mat &img,
     std::vector<ObjectCameraDetectResult> &results);
 
+/* ================= 热加载 cfg.txt 运行期参数（线程安全） ================= */
+
+bool base_reload_runtime_config();
+
 /* ================= 释放 ================= */
 
 void base_model_release();

@@ -21,7 +21,7 @@ typedef struct {
 } CameraCoordinate;
 
 // 定义检测结果结构体
-typedef struct {    
+typedef struct {
     ObjectTargetBox target_box;
     float prop;                     // 置信度
     int cls_id;                      // 类别 ID
